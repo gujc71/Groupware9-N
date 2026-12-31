@@ -1,0 +1,551 @@
+/* 메신저 (Messenger.jsp, messenger.js). 작은 대화창(#msgPanel), 사진 보기는 모든 화면에서 쓰므로 sb-admin-2.css에 있다.
+   화면 옆의 좁은 창에서도 쓰므로 화면이 아니라 #msgRoot의 폭을 기준으로 바꾼다 */
+#msgRoot {
+	position: relative;
+	container-type: inline-size;
+}
+.msgWrap {
+	position: relative;
+	display: grid;
+	grid-template-columns: 290px minmax(0, 1fr);
+	gap: 10px;
+	height: calc(100dvh - 190px);
+	min-height: 380px;
+}
+.msgRooms, .msgRoom, .msgDrawer {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	border: 1px solid var(--gw-line);
+	border-radius: 4px;
+	background: var(--bs-body-bg);
+}
+/* 로그인이 끝나면 내용을 가린다 */
+#msgRoot.locked .msgWrap {
+	visibility: hidden;
+}
+#msgRoot.locked::after {
+	content: "로그인이 만료되었습니다. 다시 로그인하면 이어서 볼 수 있습니다.";
+	position: absolute;
+	inset: 0;
+	padding: 60px 15px;
+	color: var(--gw-muted);
+	text-align: center;
+}
+
+/* 목록 */
+.msgTools {
+	display: flex;
+	gap: 5px;
+	padding: 8px;
+	border-bottom: 1px solid var(--gw-line);
+}
+.msgRoomList {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+}
+.msgRoomItem {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 8px 10px;
+	border: 0;
+	border-bottom: 1px solid var(--gw-line-soft);
+	background: none;
+	color: inherit;
+	text-align: left;
+}
+.msgRoomItem:hover, .msgRoomItem.active {
+	background: var(--gw-tint);
+}
+.msgRoomText {
+	flex: 1;
+	min-width: 0;
+}
+.msgRoomHead {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+}
+.msgRoomHead > * {
+	flex-shrink: 0;
+}
+.msgRoomHead > .text-truncate {
+	flex-shrink: 1;
+	min-width: 0;
+}
+.msgRoomDate {
+	margin-left: auto;
+}
+.msgSection {
+	padding: 6px 10px;
+	background: var(--gw-soft);
+	color: var(--gw-muted);
+	font-size: 12px;
+}
+.msgPhoto {
+	flex-shrink: 0;
+	width: 34px;
+	height: 34px;
+	border-radius: 50%;
+	object-fit: cover;
+}
+.msgPhotoIcon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--gw-soft-strong);
+	color: var(--gw-muted);
+}
+.onlineMark {
+	display: inline-block;
+	flex-shrink: 0;
+	width: 8px;
+	height: 8px;
+	margin-right: 4px;
+	border-radius: 50%;
+	background: #c4c4c4;
+}
+.onlineMark.on { background: #2e7d32; }
+.onlineMark.away, .onlineMark.meeting { background: #d9940b; }
+.onlineMark.busy { background: #c9302c; }
+.onlineMark.leave { background: #6f5bb5; }
+
+/* 대화방 */
+.msgEmpty {
+	align-items: center;
+	justify-content: center;
+	padding: 15px;
+	color: var(--gw-muted);
+	text-align: center;
+}
+.msgHead {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--gw-line);
+}
+.msgBack {
+	display: none;
+}
+.msgState {
+	padding: 4px 10px;
+	background: var(--gw-soft-strong);
+	text-align: center;
+}
+.msgNotice {
+	display: flex;
+	align-items: center;
+	padding: 4px 10px;
+	border-bottom: 1px solid var(--gw-line);
+	background: var(--gw-tint);
+}
+.msgNotice > button:first-child {
+	flex: 1;
+	min-width: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	text-align: left;
+}
+.msgListWrap {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+}
+/* 스크롤 위치는 messenger.js에서 유지한다 */
+.msgList {
+	position: relative;
+	height: 100%;
+	overflow-y: auto;
+	overflow-anchor: none;
+	overscroll-behavior: contain;
+	padding: 10px;
+}
+#msgNewBtn {
+	position: absolute;
+	right: 15px;
+	bottom: 10px;
+	box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+}
+.msgRow {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 8px;
+	margin-top: 10px;
+}
+.msgRow.cont {
+	margin-top: 3px;
+}
+.msgRow.cont > .msgPhoto {
+	height: 0;
+	visibility: hidden;
+}
+.msgRow.cont .msgName {
+	display: none;
+}
+.msgRow.mine {
+	justify-content: flex-end;
+}
+.msgRow.sending {
+	opacity: .7;
+}
+.msgDay, .msgLine, .msgSystem {
+	flex: 0 0 100%;
+	text-align: center;
+}
+.msgDay {
+	margin: 5px 0 10px;
+	color: var(--gw-muted);
+	font-size: 12px;
+}
+.msgLine {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 5px 0 10px;
+	color: var(--gw-muted);
+	font-size: 12px;
+}
+.msgLine::before, .msgLine::after {
+	content: "";
+	flex: 1;
+	border-top: 1px solid var(--gw-line-strong);
+}
+.msgItem {
+	max-width: calc(100% - 60px);
+	min-width: 0;
+}
+.msgBody {
+	display: flex;
+	align-items: flex-end;
+	gap: 5px;
+}
+.mine .msgBody {
+	flex-direction: row-reverse;
+}
+.msgText {
+	min-width: 0;
+	max-width: 560px;
+	padding: 6px 10px;
+	border-radius: 8px;
+	background: var(--gw-soft-strong);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.mine .msgText {
+	background: var(--gw-tint-strong);
+}
+.mention .msgText {
+	box-shadow: inset 3px 0 0 #d9940b;
+}
+.flash .msgText {
+	animation: msgFlash 1.6s ease-out;
+}
+@keyframes msgFlash {
+	0%, 40% { outline: 3px solid var(--gw-primary); }
+	100% { outline: 3px solid transparent; }
+}
+.msgInfo {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	flex-shrink: 0;
+	font-size: 11px;
+}
+.mine .msgInfo {
+	align-items: flex-end;
+}
+.msgUnread {
+	color: color-mix(in srgb, #c2570c var(--gw-category), #fff);
+}
+.msgMore {
+	padding: 0 6px;
+	border: 0;
+	background: none;
+	color: var(--gw-muted);
+	opacity: 0;
+}
+.msgRow:hover .msgMore, .msgMore:focus-visible, .touch .msgMore {
+	opacity: 1;
+}
+.msgQuote {
+	display: block;
+	width: 100%;
+	margin-bottom: 5px;
+	padding: 2px 8px;
+	border: 0;
+	border-left: 3px solid var(--gw-line-strong);
+	background: none;
+	color: var(--gw-muted);
+	text-align: left;
+	white-space: normal;
+}
+.msgMention {
+	color: var(--bs-link-color);
+	font-weight: bold;
+}
+.msgFile {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.msgImageBtn {
+	display: block;
+	padding: 0;
+	border: 0;
+	background: none;
+}
+/* 늦게 불러와도 보던 위치가 밀리지 않도록 높이를 정해 둔다 */
+.msgImage {
+	height: 180px;
+	max-width: 100%;
+	object-fit: contain;
+}
+.msgCard {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	max-width: 100%;
+	padding: 8px 10px;
+	border: 1px solid var(--gw-line);
+	border-radius: 6px;
+	background: var(--bs-body-bg);
+	color: inherit;
+}
+.msgReacts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin-top: 3px;
+}
+.mine .msgReacts {
+	justify-content: flex-end;
+}
+.msgReacts button {
+	padding: 0 7px;
+	border: 1px solid var(--gw-line);
+	border-radius: 10px;
+	background: var(--bs-body-bg);
+	color: inherit;
+	font-size: 12px;
+}
+.msgReacts button.on {
+	border-color: var(--gw-primary);
+	background: var(--gw-tint-strong);
+}
+
+/* 메뉴 */
+#msgMenu {
+	--bs-dropdown-min-width: 200px;
+	--bs-dropdown-padding-y: 5px;
+	--bs-dropdown-item-padding-x: 10px;
+	--bs-dropdown-item-padding-y: 6px;
+	--bs-dropdown-divider-margin-y: 5px;
+	--bs-dropdown-border-color: var(--gw-line);
+	--bs-dropdown-divider-bg: var(--gw-line-soft);
+	--bs-dropdown-link-hover-bg: var(--gw-tint-strong);
+	max-height: 100dvh;
+	padding-right: 5px;
+	padding-left: 5px;
+	border-radius: 8px;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, .16);
+	overflow-y: auto;
+}
+#msgMenu:focus {
+	outline: 0;
+}
+#msgMenu .dropdown-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	border-radius: 5px;
+}
+#msgMenu .dropdown-item i {
+	color: var(--gw-muted);
+}
+#msgMenu .dropdown-item:active i, #msgMenu .msgMenuDanger i {
+	color: inherit;
+}
+#msgMenu .msgMenuDanger {
+	--bs-dropdown-link-color: var(--bs-form-invalid-color);
+	--bs-dropdown-link-hover-color: var(--bs-form-invalid-color);
+}
+.msgMenuReacts {
+	display: flex;
+	justify-content: space-between;
+}
+.msgMenuReacts button {
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	font-size: 18px;
+	line-height: 1;
+}
+.msgMenuReacts button:hover, .msgMenuReacts button:focus-visible {
+	background: var(--gw-tint-strong);
+}
+
+/* 입력 */
+.msgInput {
+	position: relative;
+	display: flex;
+	align-items: flex-end;
+	gap: 5px;
+	padding: 8px;
+	border-top: 1px solid var(--gw-line);
+}
+.msgInput textarea {
+	resize: none;
+}
+.msgMentions {
+	bottom: 100%;
+	left: 8px;
+	max-height: 240px;
+	overflow-y: auto;
+}
+.msgCompose {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 10px;
+	border-top: 1px solid var(--gw-line);
+}
+.msgFiles {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+	max-height: 130px;
+	overflow-y: auto;
+	padding: 5px 10px;
+	border-top: 1px solid var(--gw-line);
+}
+.msgFileItem {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	max-width: 220px;
+	padding: 3px 6px;
+	border: 1px solid var(--gw-line);
+	border-radius: 4px;
+}
+.msgFileItem img {
+	width: 32px;
+	height: 32px;
+	object-fit: cover;
+}
+
+/* 오른쪽 칸 */
+.msgDrawer {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 5;
+	width: 340px;
+	max-width: 100%;
+	box-shadow: -2px 0 8px rgba(0, 0, 0, .15);
+}
+.msgDrawerBody {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 10px;
+}
+.msgMember {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 0;
+	border-bottom: 1px solid var(--gw-line-soft);
+}
+.msgResult {
+	padding: 8px 0;
+	border-bottom: 1px solid var(--gw-line-soft);
+}
+.msgResultText {
+	max-height: 120px;
+	overflow: hidden;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.msgGrid {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 4px;
+}
+.msgGrid > :not(.msgGridItem) {
+	grid-column: 1 / -1;
+}
+.msgGridItem {
+	padding: 0;
+	border: 0;
+	background: var(--gw-soft-strong);
+	aspect-ratio: 1;
+}
+.msgGridItem img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+/* 넓으면 칸을 나란히 */
+@container (min-width: 1000px) {
+	.msgWrap:has(> .msgDrawer:not([style*="none"])) {
+		grid-template-columns: 290px minmax(0, 1fr) 320px;
+	}
+	.msgDrawer {
+		position: static;
+		width: auto;
+		box-shadow: none;
+	}
+}
+/* 좁으면 목록과 대화방 중 하나만 */
+@container (max-width: 640px) {
+	.msgWrap {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	#msgEmpty, .opened .msgRooms {
+		display: none !important;
+	}
+	.msgBack {
+		display: inline-block;
+	}
+	.msgItem {
+		max-width: calc(100% - 45px);
+	}
+}
+.opened .msgWrap > .msgRoom {
+	min-width: 0;
+}
+
+/* 화면 옆의 창 */
+.inPanel, .inPanel body {
+	height: 100%;
+	overflow: hidden;
+}
+.inPanel #page-wrapper {
+	padding: 0;
+}
+.inPanel .msgWrap {
+	height: 100dvh;
+	min-height: 0;
+	gap: 0;
+}
+.inPanel .msgRooms, .inPanel .msgRoom, .inPanel .msgDrawer {
+	border: 0;
+	border-radius: 0;
+}
+@media (max-width: 767.98px) {
+	html:not(.inPanel) .msgWrap {
+		height: calc(100dvh - 131px);
+		min-height: 320px;
+	}
+}

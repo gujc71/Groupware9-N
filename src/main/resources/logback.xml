@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<configuration scan="true" scanPeriod="30 seconds">
+    <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern> %d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>logs/groupware9.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>logs/groupware9.%d{yyyy-MM-dd}.log</fileNamePattern>
+            <maxHistory>60</maxHistory>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%-4relative [%thread] %-5level %logger{35} - %msg%n</pattern>
+        </encoder>
+    </appender>
+ 
+    <logger name="org.springframework" level="info"/>
+    <logger name="org.springframework.security" level="info" />
+    <!-- 이미 있어서 건너뛴 테이블과 컬럼(IF NOT EXISTS)의 경고는 남기지 않는다 -->
+    <logger name="org.flywaydb.core.internal.sqlscript" level="error" />
+    
+    <!-- 개발할 때 debug로 바꾸면 실행한 SQL과 파라미터가 기록된다. 로그인 정보도 남으므로 운영 서버에서는 사용하지 않는다. -->
+    <logger name="gu.sql" level="info" />
+
+     <root level="info">
+         <appender-ref ref="console"/>
+         <!-- appender-ref ref="FILE"/-->
+     </root>
+     
+</configuration>

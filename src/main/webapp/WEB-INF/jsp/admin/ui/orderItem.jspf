@@ -1,0 +1,9 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 화면 설정의 메뉴, 첫 화면 항목. item: 이름과 사용 여부, itemType: menu, home, itemCode: 표시할 이름의 메시지 코드 --%>
+<s:message var="itemName" code="${itemCode}"/>
+<li>
+	<input type="hidden" name="${itemType}Keys" value="${item.key}">
+	<label><input type="checkbox" name="${itemType}On" value="${item.key}" <c:if test="${item.value}">checked</c:if>> <c:out value="${itemName}"/></label>
+	<button type="button" class="btn btn-sm btn-light" title="${t['위로']}" aria-label="<c:out value="${itemName}"/> ${t['위로']}" data-onclick="fn_order(this, true)"><i class="fa fa-arrow-up"></i></button>
+	<button type="button" class="btn btn-sm btn-light" title="${t['아래로']}" aria-label="<c:out value="${itemName}"/> ${t['아래로']}" data-onclick="fn_order(this, false)"><i class="fa fa-arrow-down"></i></button>
+</li>

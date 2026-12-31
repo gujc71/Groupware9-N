@@ -1,0 +1,47 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 개인 설정(myInfoForm.jsp)의 메일 계정 설정 탭 --%>
+<script nonce="${cspNonce}">
+fn_ready(function() {
+	const check = fn_el("#clearMail"), key = "gwmailClear:" + check.dataset.userno;
+	check.checked = !!localStorage.getItem(key);
+	check.addEventListener("change", function() {
+		if (check.checked) localStorage.setItem(key, "Y");
+		else localStorage.removeItem(key);
+	});
+});
+async function fn_clearNow() {
+	if (!await fn_confirm(fn_t("이 브라우저에 저장한 메일 목록과 원문을 지우시겠습니까? 메일 서버의 메일은 그대로 있습니다."))) return;
+	fn_clearMail(["gwmail:" + fn_el("#clearMail").dataset.userno]).then(function() { fn_alert(fn_t("지웠습니다.")); });
+}
+</script>
+            <div class="myTab" id="tab_mail" style="display:none">
+            	<div class="card">
+            		<div class="card-header">${t['메일 계정']}</div>
+            		<div class="card-body">
+            			<c:choose>
+            			<c:when test="${empty mailAccount}">
+            				<p>${t['연결된 메일 계정이 없습니다. Gmail, 네이버 등 사용 중인 메일 계정을 연결하면 그룹웨어에서 메일을 읽고 보낼 수 있습니다.']}</p>
+            				<a class="btn btn-primary" href="mailAccountForm" data-onclick="return fn_openLayer(this.href, true)"><svg class="icon" width="1em" height="1em" aria-hidden="true"><use href="css/icons.svg#plus"/></svg> ${t['메일 계정 등록']}</a>
+            			</c:when>
+            			<c:otherwise>
+            				<c:if test="${mailAccount.emierror=='Y'}"><div class="alert alert-danger">${t['메일 서버에 로그인하지 못했습니다. 비밀번호를 확인해 주세요.']}</div></c:if>
+            				<dl class="row mb-2">
+            					<dt class="col-sm-3 col-xl-2">${t['계정']}</dt><dd class="col-sm-9 col-xl-10" id="mailUser"><c:out value="${mailAccount.emiuser}"/></dd>
+            					<dt class="col-sm-3 col-xl-2">${t['받는 서버 (IMAP)']}</dt><dd class="col-sm-9 col-xl-10"><c:out value="${mailAccount.emiimap}"/>:<c:out value="${mailAccount.emiimapport}"/></dd>
+            					<dt class="col-sm-3 col-xl-2">${t['보내는 서버 (SMTP)']}</dt><dd class="col-sm-9 col-xl-10"><c:out value="${mailAccount.emismtp}"/>:<c:out value="${mailAccount.emismtpport}"/></dd>
+            					<dt class="col-sm-3 col-xl-2">${t['서명']}</dt><dd class="col-sm-9 col-xl-10" style="white-space:pre-line"><c:out value="${empty mailAccount.emisign ? t['없음'] : mailAccount.emisign}"/></dd>
+            				</dl>
+            				<a class="btn btn-light" href="mailAccountForm" data-onclick="return fn_openLayer(this.href, true)"><svg class="icon" width="1em" height="1em" aria-hidden="true"><use href="css/icons.svg#edit"/></svg> ${t['수정']}</a>
+            			</c:otherwise>
+            			</c:choose>
+            		</div>
+            	</div>
+            	<div class="card">
+            		<div class="card-header">${t['이 브라우저에 저장한 메일']}</div>
+            		<div class="card-body">
+            			<p>${t['메일 목록과 최근에 읽은 메일은 빨리 열리도록 이 브라우저에 저장합니다. 여러 사람이 쓰는 PC에서는 로그아웃할 때 지우도록 설정하세요. 로그아웃하지 않고 브라우저를 닫으면 지워지지 않습니다.']}</p>
+            			<label class="me-3"><input type="checkbox" id="clearMail" data-userno="<c:out value="${sessionScope.userno}"/>"> ${t['이 브라우저에서 로그아웃할 때 지우기']}</label>
+            			<button type="button" class="btn btn-light" data-onclick="fn_clearNow()">${t['지금 지우기']}</button>
+            		</div>
+            	</div>
+            </div>

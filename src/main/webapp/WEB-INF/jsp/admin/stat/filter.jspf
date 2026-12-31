@@ -1,0 +1,28 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 통계의 조회 조건. statPage: 주소(List 앞부분), statDept: 부서 조건 표시, statType: 자원 종류 조건 표시 --%>
+            <form method="get" action="<c:out value="${statPage}"/>List" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            	<input type="date" class="form-control w-auto" name="from" value="<c:out value="${searchVO.from}"/>" aria-label="${t['시작일']}"> ~
+            	<input type="date" class="form-control w-auto" name="to" value="<c:out value="${searchVO.to}"/>" aria-label="${t['종료일']}">
+            	<c:if test="${statDept}">
+            		<select class="form-select w-auto" name="deptno" aria-label="${t['부서']}">
+            			<option value="">${t['모든 부서']}</option>
+            			<c:forEach var="dept" items="${deptSelect}"><option value="<c:out value="${dept.key}"/>" <c:if test="${dept.key==searchVO.deptno}">selected</c:if>><c:out value="${dept.title}"/></option></c:forEach>
+            		</select>
+            	</c:if>
+            	<c:if test="${statType}">
+            		<select class="form-select w-auto" name="rstype" aria-label="${t['자원 종류']}">
+            			<option value="">${t['모든 자원']}</option>
+            			<option value="1" <c:if test="${searchVO.rstype=='1'}">selected</c:if>>${t['회의실']}</option>
+            			<option value="2" <c:if test="${searchVO.rstype=='2'}">selected</c:if>>${t['차량']}</option>
+            			<option value="3" <c:if test="${searchVO.rstype=='3'}">selected</c:if>>${t['장비']}</option>
+            		</select>
+            	</c:if>
+            	<%@ include file="/WEB-INF/jsp/admin/stat/demo.jspf"%>
+            	<button class="btn btn-primary"><svg class="icon" width="1em" height="1em" aria-hidden="true"><use href="css/icons.svg#search"/></svg> ${t['조회']}</button>
+            	<c:set var="statQuery" value="deptno=${searchVO.deptno}&rstype=${searchVO.rstype}"/>
+            	<span class="btn-group">
+            		<a class="btn btn-light" href="<c:out value="${statPage}List?from=${monthStart}&to=${today}&${statQuery}"/>">${t['이번 달']}</a>
+            		<a class="btn btn-light" href="<c:out value="${statPage}List?from=${recentStart}&to=${today}&${statQuery}"/>">${t['최근 3개월']}</a>
+            		<a class="btn btn-light" href="<c:out value="${statPage}List?from=${yearStart}&to=${today}&${statQuery}"/>">${t['올해']}</a>
+            	</span>
+            </form>

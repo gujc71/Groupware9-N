@@ -1,0 +1,18 @@
+<%@ page pageEncoding="UTF-8"%><%-- 일정 화면의 보기 선택과 버튼. view: month, week, day.  viewDate: 이동할 날짜 --%>
+            		<div class="schTools">
+            			<div class="btn-group">
+            				<c:forTokens var="item" items="month:보기|월,week:보기|주,day:보기|일" delims=",">
+            					<a class="btn btn-outline-secondary <c:if test="${view==fn:substringBefore(item, ':')}">active</c:if>" href="scheduleList?view=${fn:substringBefore(item, ':')}&date=<c:out value="${viewDate}"/>&year=<c:out value="${searchVO.year}"/>&month=<c:out value="${searchVO.month}"/>&scope=<c:out value="${searchVO.scope}"/>">${t[fn:substringAfter(item, ':')]}</a>
+            				</c:forTokens>
+            			</div>
+            			<div class="btn-group">
+            				<c:forTokens var="item" items=":전체,Y:회사,D:부서,N:개인" delims=",">
+            					<c:set var="scope" value="${fn:substringBefore(item, ':')}"/>
+            					<a class="btn btn-outline-secondary <c:if test="${scope==searchVO.scope}">active</c:if>"
+            					   href="scheduleList?view=${view}&date=<c:out value="${date}"/>&year=<c:out value="${searchVO.year}"/>&month=<c:out value="${searchVO.month}"/>&scope=${scope}"><svg class="icon" width="1em" height="1em" aria-hidden="true"><use href="css/icons.svg#scope${scope}"/></svg> ${t[fn:substringAfter(item, ':')]}</a>
+            				</c:forTokens>
+            			</div>
+            			<button type="button" class="btn btn-light" data-onclick="fn_ical()"><svg class="icon" width="1em" height="1em" aria-hidden="true"><use href="css/icons.svg#calendar"/></svg> ${t['외부 캘린더']}</button>
+            			<a class="btn btn-light btnCreate" title="${t['일정추가']}" href="scheduleForm?cddate=<c:out value="${date}"/>" data-onclick="return fn_openLayer(this.href)"><svg class="icon" width="1em" height="1em" aria-hidden="true"><use href="css/icons.svg#plus"/></svg> ${t['일정추가']}</a>
+            			<div id="popupIcal" class="modal fade" tabindex="-1"></div>
+            		</div>

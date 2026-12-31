@@ -1,0 +1,15 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 첫 화면의 카드: 최근 전자결재 --%>
+<div class="card">
+    <div class="card-header"><i class="fa fa-pen-to-square fa-fw"></i> ${t['최근 전자결재']}</div>
+    <div class="card-body">
+        <c:if test="${empty signList}"><div class="text-muted">${t['결재 문서가 없습니다.']}</div></c:if>
+        <c:forEach var="doc" items="${signList}">
+            <div class="listBody">
+                <div class="listTitle" title="<c:out value="${doc.doctitle}"/>"><a data-onclick="return fn_openLayer(this.href)" href="signDocRead?docno=<c:out value="${doc.docno}"/>"><c:out value="${doc.doctitle}"/></a></div>
+                <div class="listHiddenField field60"><c:out value="${doc.usernm}"/></div>
+                <div class="listHiddenField field100"><c:out value="${t[doc.docstatus]}"/></div>
+            </div>
+        </c:forEach>
+    </div>
+</div>

@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.attend.AttendMapper">
+
+    <select id="selectConfigList" resultType="gu.common.Field3VO">
+        SELECT CFKEY FIELD1, CFVALUE FIELD2 FROM COM_CONFIG
+    </select>
+
+    <insert id="saveConfig" parameterType="gu.common.Field3VO">
+        INSERT INTO COM_CONFIG(CFKEY, CFVALUE) VALUES (#{field1}, #{field2})
+        ON DUPLICATE KEY UPDATE CFVALUE=VALUES(CFVALUE)
+    </insert>
+
+    <delete id="deleteConfig" parameterType="String">
+        DELETE FROM COM_CONFIG WHERE CFKEY=#{value}
+    </delete>
+
+    <!-- 화면 설정(gu.admin.ui)을 기본값으로 -->
+    <delete id="deleteUiConfig">
+        DELETE FROM COM_CONFIG WHERE CFKEY LIKE 'ui.%'
+    </delete>
+
+    <!-- 부서장으로 지정된 부서와 그 하위 부서 -->
+    <sql id="managedDepts">
+        WITH RECURSIVE MD AS (
+            SELECT DEPTNO FROM COM_DEPT WHERE MANAGERNO=#{userno} AND DELETEFLAG='N'
+             UNION
+            SELECT CD.DEPTNO FROM COM_DEPT CD INNER JOIN MD ON CD.PARENTNO=MD.DEPTNO WHERE CD.DELETEFLAG='N'
+        )
+    </sql>
+
+    <!-- 근태를 볼 수 있는 사용자. all이면 전체(관리자), 아니면 부서장으로 있는 부서의 사용자(겸직 포함) -->
+    <select id="selectTeamUsers" resultType="gu.attend.AttendVO" parameterType="map">
+        <if test="!all"><include refid="managedDepts"/></if>
+        SELECT CU.USERNO, CU.USERNM, CD.DEPTNM
+          FROM COM_USER CU
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+         WHERE CU.DELETEFLAG='N' AND CU.USERSTATUS='A'
+        <if test="!all">
+           AND (CU.DEPTNO IN (SELECT DEPTNO FROM MD) OR CU.USERNO IN (SELECT USERNO FROM COM_USERDEPT WHERE DEPTNO IN (SELECT DEPTNO FROM MD)))
+        </if>
+        <if test="deptno != null and deptno != ''">
+           AND CU.DEPTNO=#{deptno}
+        </if>
+         ORDER BY CD.SORTNO, CD.DEPTNM, CU.USERPOS, CU.USERNM
+    </select>
+
+    <!-- 기간의 출퇴근 기록. userno가 없으면 모든 사용자 -->
+    <select id="selectWorkList" resultType="gu.attend.AttendVO" parameterType="map">
+        SELECT AW.USERNO, DATE_FORMAT(AWDATE, '%Y-%m-%d') AWDATE, DATE_FORMAT(STARTTIME, '%H:%i') STARTTIME
+             , DATE_FORMAT(ENDTIME, IF(DATE(ENDTIME)=AWDATE, '%H:%i', '%m-%d %H:%i')) ENDTIME
+             , TIMESTAMPDIFF(MINUTE, STARTTIME, ENDTIME) MINUTES, STARTIP, ENDIP, AWMEMO, EU.USERNM EDITNM
+          FROM ATD_WORK AW
+          LEFT OUTER JOIN COM_USER EU ON EU.USERNO=AW.EDITNO
+         WHERE AWDATE BETWEEN #{from} AND #{to}
+        <if test="userno != null">AND AW.USERNO=#{userno}</if>
+    </select>
+
+    <insert id="insertWorkStart" parameterType="gu.attend.AttendVO">
+        INSERT IGNORE INTO ATD_WORK(USERNO, AWDATE, STARTTIME, STARTIP) VALUES (#{userno}, CURDATE(), NOW(), #{startip})
+    </insert>
+
+    <!-- 퇴근. 오늘 출근 기록이 없으면 어제부터 이어서 일한 것으로 본다(정오까지) -->
+    <update id="updateWorkEnd" parameterType="gu.attend.AttendVO">
+        UPDATE ATD_WORK
+           SET ENDTIME=NOW(), ENDIP=#{endip}
+         WHERE USERNO=#{userno} AND STARTTIME IS NOT NULL
+           AND (AWDATE=CURDATE() OR (AWDATE=CURDATE() - INTERVAL 1 DAY AND ENDTIME IS NULL AND HOUR(NOW()) &lt; 12))
+         ORDER BY AWDATE DESC
+         LIMIT 1
+    </update>
+
+    <insert id="saveWork" parameterType="gu.attend.AttendVO">
+        INSERT INTO ATD_WORK(USERNO, AWDATE, STARTTIME, ENDTIME, AWMEMO, EDITNO, EDITDATE)
+        VALUES (#{userno}, #{awdate}, #{starttime}, #{endtime}, #{awmemo}, #{editnm}, NOW())
+        ON DUPLICATE KEY UPDATE STARTTIME=VALUES(STARTTIME), ENDTIME=VALUES(ENDTIME), AWMEMO=VALUES(AWMEMO), EDITNO=VALUES(EDITNO), EDITDATE=NOW()
+    </insert>
+
+    <!-- 기간에 걸친 휴가 -->
+    <select id="selectLeavePeriod" resultType="gu.attend.LeaveVO" parameterType="map">
+        SELECT USERNO, ALREASON, DATE_FORMAT(STARTDATE, '%Y-%m-%d') STARTDATE, DATE_FORMAT(ENDDATE, '%Y-%m-%d') ENDDATE
+          FROM ATD_LEAVE
+         WHERE ALTYPE='U' AND STARTDATE &lt;= #{to} AND ENDDATE &gt;= #{from}
+        <if test="userno != null">AND USERNO=#{userno}</if>
+         ORDER BY ALNO
+    </select>
+
+    <!-- 연차 -->
+    <insert id="insertLeave" parameterType="gu.attend.LeaveVO">
+        INSERT INTO ATD_LEAVE(USERNO, ALYEAR, ALTYPE, ALDAYS, STARTDATE, ENDDATE, DOCNO, ALREASON, ADMINNO, INSERTDATE)
+        VALUES (#{userno}, #{alyear}, #{altype}, #{aldays}, #{startdate}, #{enddate}, #{docno}, #{alreason}, #{adminnm}, NOW())
+    </insert>
+
+    <delete id="deleteLeaveByDoc" parameterType="String">
+        DELETE FROM ATD_LEAVE WHERE DOCNO=#{docno} AND ALTYPE='U'
+    </delete>
+
+    <delete id="deleteLeaveAdjust" parameterType="String">
+        DELETE FROM ATD_LEAVE WHERE ALNO=#{alno} AND ALTYPE='G'
+    </delete>
+
+    <select id="selectLeaveList" resultType="gu.attend.LeaveVO" parameterType="map">
+        SELECT ALNO, AL.USERNO, ALYEAR, ALTYPE, ALDAYS, DATE_FORMAT(STARTDATE, '%Y-%m-%d') STARTDATE, DATE_FORMAT(ENDDATE, '%Y-%m-%d') ENDDATE
+             , DOCNO, ALREASON, CU.USERNM ADMINNM, DATE_FORMAT(INSERTDATE, '%Y-%m-%d') INSERTDATE
+          FROM ATD_LEAVE AL
+          LEFT OUTER JOIN COM_USER CU ON CU.USERNO=AL.ADMINNO
+         WHERE AL.USERNO=#{userno} AND ALYEAR=#{year}
+         ORDER BY IFNULL(STARTDATE, INSERTDATE) DESC, ALNO DESC
+    </select>
+
+    <!-- 연도의 조정과 사용 합계. 기본 부여와 잔여는 AttendSvc에서 계산 -->
+    <select id="selectLeaveSum" resultType="gu.attend.LeaveSumVO" parameterType="map">
+        SELECT CU.USERNO, USERNM, DEPTNM, DATE_FORMAT(HIREDATE, '%Y-%m-%d') HIREDATE
+             , IFNULL((SELECT SUM(ALDAYS) FROM ATD_LEAVE WHERE USERNO=CU.USERNO AND ALYEAR=#{year} AND ALTYPE='G'), 0) ADJUST
+             , IFNULL((SELECT -SUM(ALDAYS) FROM ATD_LEAVE WHERE USERNO=CU.USERNO AND ALYEAR=#{year} AND ALTYPE='U'), 0) USED
+          FROM COM_USER CU
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+         WHERE CU.DELETEFLAG='N'
+        <choose>
+            <when test="userno != null">AND CU.USERNO=#{userno}</when>
+            <otherwise>
+                AND CU.USERSTATUS='A'
+                <if test="keyword != null and keyword != ''">AND CONCAT_WS(' ', USERNM, DEPTNM) LIKE CONCAT('%', #{keyword}, '%')</if>
+            </otherwise>
+        </choose>
+         ORDER BY CD.SORTNO, DEPTNM, USERPOS, USERNM
+    </select>
+</mapper>

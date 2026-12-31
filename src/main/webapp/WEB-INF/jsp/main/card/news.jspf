@@ -1,0 +1,38 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 첫 화면의 카드: 최근 게시물 --%>
+<div class="card">
+    <div class="card-header">
+        <i class="fa fa-paper-plane fa-fw"></i> Recent News
+        <div class="float-end"><a href="boardList">more</a>
+        </div>
+    </div>
+    <div class="card-body">
+        <div>
+            <div class="listHead">
+                <div class="listTitle"><s:message code="board.title"/></div>
+                <div class="listHiddenField field100"><s:message code="board.writer"/></div>
+                <div class="listHiddenField field100"><s:message code="board.date"/></div>
+                <div class="listHiddenField field100"><s:message code="board.locate"/></div>
+            </div>
+            <c:forEach var="listview" items="${listview}" varStatus="status">    
+                <c:url var="link" value="boardRead">
+                    <c:param name="brdno" value="${listview.brdno}" />
+                </c:url>        
+                <div class="listBody">
+                    <div class="listTitle" title="<c:out value="${listview.brdtitle}"/>">
+                        <a href="${link}" data-onclick="return fn_openLayer(this.href)"><c:out value="${listview.brdtitle}"/></a>
+                        <c:if test="${listview.replycnt>0}">
+                            (<c:out value="${listview.replycnt}"/>)
+                        </c:if>                                                
+                    </div>
+                    <div class="listHiddenField field100"><c:out value="${listview.brdwriter}"/></div>
+                    <div class="listHiddenField field100"><c:out value="${listview.brddate}"/></div>
+                    <div class="listHiddenField field100"><c:out value="${listview.bgname}"/></div>
+                    <div class="showField text-muted small">
+                        <c:out value="${listview.brdwriter}"/> <c:out value="${listview.brddate}"/>
+                    </div>
+                </div>
+            </c:forEach>    
+        </div>                        
+    </div>
+</div>

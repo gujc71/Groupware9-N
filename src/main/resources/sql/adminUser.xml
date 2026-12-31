@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.admin.organ.UserMapper">
+    <select id="selectUserList" parameterType="String" resultType="gu.member.UserVO">
+        SELECT CU.USERNO, USERID, USERNM, PHOTO, CU.DEPTNO, CC.CODENM USERROLE, CP.CODENM USERPOSNM, USERSTATUS, ADMINPERM
+             , IF(CU.DEPTNO=#{deptno}, NULL, '겸직') SUBDEPTS
+             , IF(LOGINFAIL>=5 AND LOCKDATE > DATE_SUB(NOW(), INTERVAL 10 MINUTE), 'Y', 'N') LOCKYN
+          FROM COM_USER CU
+         INNER JOIN COM_CODE CC ON CC.CODECD=CU.USERROLE AND CC.CLASSNO=1
+          LEFT OUTER JOIN COM_USERDEPT SU ON SU.USERNO=CU.USERNO AND SU.DEPTNO=#{deptno}
+          LEFT OUTER JOIN COM_CODE CP ON CP.CODECD=IF(CU.DEPTNO=#{deptno}, CU.USERPOS, SU.USERPOS) AND CP.CLASSNO=3
+         WHERE DELETEFLAG='N' AND (CU.DEPTNO=#{deptno} OR SU.USERNO IS NOT NULL)
+         ORDER BY FIELD(USERSTATUS, 'P', 'A', 'I'), CU.USERNO          
+    </select> 
+    
+    <select id="selectUserListWithDept" parameterType="gu.common.SearchVO" resultType="gu.member.UserVO">
+        SELECT USERNO, USERID, USERNM, PHOTO, CU.DEPTNO, DEPTNM, CC.CODENM USERPOS
+          FROM COM_USER CU
+         INNER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+          LEFT OUTER JOIN COM_CODE CC ON CC.CODECD=CU.USERPOS AND CLASSNO='3'
+         WHERE CU.DELETEFLAG='N' AND CD.DELETEFLAG='N' AND CU.USERSTATUS='A'
+           <if test="searchExt1!=null and searchExt1!=''">
+               AND (CU.DEPTNO=#{searchExt1} OR CU.USERNO IN (SELECT USERNO FROM COM_USERDEPT WHERE DEPTNO=#{searchExt1}))
+           </if>
+           <if test="searchKeyword!=null and searchKeyword!=''">
+               AND CU.USERNM LIKE CONCAT('%', #{searchKeyword}, '%') 
+           </if>
+    </select> 
+    
+    <select id="selectUserId" parameterType="String" resultType="String">
+        SELECT USERID
+          FROM COM_USER CU
+         WHERE DELETEFLAG='N' 
+           AND USERID=#{userid}        
+    </select> 
+   
+    <!-- userpw는 PasswordUtil로 만든 해시 -->
+    <insert id="insertUser" parameterType="gu.member.UserVO" useGeneratedKeys="true" keyProperty="userno">
+        INSERT INTO COM_USER(USERID, USERNM, USERPW, USERROLE, PHOTO, DEPTNO, USERPOS, USERSTATUS, PHONE, DELETEFLAG
+                           , PWCHANGE, ADMINPERM, TELNO, WORKEMAIL, HIREDATE)
+        VALUES (#{userid}, #{usernm}, #{userpw}, #{userrole}, #{photo}, #{deptno}, #{userpos}, #{userstatus}, #{phone}, 'N'
+              , IFNULL(#{pwchange}, 'N'), #{adminperm}, #{telno}, #{workemail}, NULLIF(#{hiredate}, ''))
+    </insert>
+    
+    <update id="updateUser" parameterType="gu.member.UserVO">
+        UPDATE COM_USER
+           SET USERNM=#{usernm}
+             , USERROLE=#{userrole}
+             , DEPTNO=#{deptno}
+             , USERPOS=#{userpos}
+             , USERSTATUS=#{userstatus}
+             , PHONE=#{phone}
+             , ADMINPERM=#{adminperm}
+             , TELNO=#{telno}
+             , WORKEMAIL=#{workemail}
+             , HIREDATE=NULLIF(#{hiredate}, '')
+             <if test="photo!=null and photo!=''"> 
+                 , PHOTO=#{photo}
+             </if>     
+         WHERE DELETEFLAG='N'
+           AND USERNO=#{userno} 
+    </update> 
+
+    <update id="updateUserByMe" parameterType="gu.member.UserVO">
+        UPDATE COM_USER
+           SET USERNM=#{usernm}
+             , PHONE=#{phone}
+             , TELNO=#{telno}
+             , WORKEMAIL=#{workemail}
+             <if test="photo!=null and photo!=''"> 
+                 , PHOTO=#{photo}
+             </if>     
+         WHERE DELETEFLAG='N'
+           AND USERNO=#{userno} 
+    </update> 
+        
+    <select id="selectUserOne" parameterType="String" resultType="gu.member.UserVO">
+        SELECT USERNO, USERID, USERNM, USERROLE, PHOTO, DEPTNO, USERPOS, USERSTATUS, PHONE
+             , ADMINPERM, TELNO, WORKEMAIL, DATE_FORMAT(HIREDATE,'%Y-%m-%d') HIREDATE, IF(OTPSECRET IS NULL, 'N', 'Y') OTPYN
+             , (SELECT GROUP_CONCAT(CONCAT(DEPTNO, ':', IFNULL(USERPOS, '01')) ORDER BY DEPTNO) FROM COM_USERDEPT WHERE USERNO=CU.USERNO) SUBDEPTS
+          FROM COM_USER CU
+         WHERE DELETEFLAG='N' 
+           AND USERNO=#{userno}
+    </select> 
+    
+    <delete id="deleteUser" parameterType="String">
+        UPDATE COM_USER
+           SET DELETEFLAG='Y'
+         WHERE USERNO=#{userno}
+    </delete> 
+    
+    <update id="updateUserApprove" parameterType="String">
+        UPDATE COM_USER
+           SET USERSTATUS='A'
+         WHERE DELETEFLAG='N' AND USERSTATUS='P' AND USERNO=#{userno}
+    </update>
+
+    <!-- field2: 새 비밀번호의 해시, field3: 다음 로그인 때 변경해야 하는지 여부 -->
+    <update id="updateUserPassword" parameterType="gu.common.Field3VO">
+        UPDATE COM_USER
+           SET USERPW=#{field2}, PWCHANGE=#{field3}, PWDATE=NOW(6), LOGINFAIL=0, LOCKDATE=NULL
+         WHERE DELETEFLAG='N' AND USERNO=#{field1}
+    </update> 
+
+    <!-- 겸직 -->
+    <delete id="deleteUserDept" parameterType="String">DELETE FROM COM_USERDEPT WHERE USERNO=#{userno}</delete>
+    <insert id="insertUserDept" parameterType="gu.common.Field3VO">
+        INSERT INTO COM_USERDEPT(USERNO, DEPTNO, USERPOS) 
+        SELECT #{field1}, DEPTNO, #{field3} FROM COM_DEPT WHERE DEPTNO=#{field2} AND DELETEFLAG='N'
+    </insert>
+
+    <!-- 인사 변경 이력. 코드 대신 당시의 이름을 남긴다 -->
+    <select id="selectUserSummary" parameterType="String" resultType="gu.member.UserVO">
+        SELECT CU.USERNO, CD.DEPTNM, CP.CODENM USERPOSNM, CR.CODENM USERROLE, USERNM, ADMINPERM
+             , CASE USERSTATUS WHEN 'A' THEN '활성' WHEN 'P' THEN '승인대기' ELSE '비활성' END USERSTATUS
+             , (SELECT GROUP_CONCAT(CONCAT(SD.DEPTNM, IFNULL(CONCAT(' ', SC.CODENM), '')) ORDER BY SD.DEPTNO SEPARATOR ', ')
+                  FROM COM_USERDEPT SU
+                 INNER JOIN COM_DEPT SD ON SD.DEPTNO=SU.DEPTNO
+                  LEFT OUTER JOIN COM_CODE SC ON SC.CLASSNO=3 AND SC.CODECD=SU.USERPOS
+                 WHERE SU.USERNO=CU.USERNO) SUBDEPTS
+          FROM COM_USER CU
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+          LEFT OUTER JOIN COM_CODE CP ON CP.CLASSNO=3 AND CP.CODECD=CU.USERPOS
+          LEFT OUTER JOIN COM_CODE CR ON CR.CLASSNO=1 AND CR.CODECD=CU.USERROLE
+         WHERE CU.USERNO=#{userno}
+    </select>
+    <insert id="insertUserHist" parameterType="gu.admin.organ.UserHistVO">
+        INSERT INTO COM_USERHIST(USERNO, UHTYPE, UHBEFORE, UHAFTER, ADMINNO, INSERTDATE)
+        VALUES (#{userno}, #{uhtype}, LEFT(#{uhbefore}, 200), LEFT(#{uhafter}, 200), #{adminno}, NOW())
+    </insert>
+    <select id="selectUserHistList" parameterType="String" resultType="gu.admin.organ.UserHistVO">
+        SELECT UHTYPE, UHBEFORE, UHAFTER, DATE_FORMAT(INSERTDATE,'%Y-%m-%d %H:%i') INSERTDATE
+             , (SELECT USERNM FROM COM_USER WHERE USERNO=UH.ADMINNO) ADMINNM
+          FROM COM_USERHIST UH
+         WHERE USERNO=#{userno}
+         ORDER BY UHNO DESC
+    </select>
+        
+</mapper>
+

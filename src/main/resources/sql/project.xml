@@ -1,0 +1,372 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.project.ProjectMapper">
+
+    <sql id="projectColumns">
+        SELECT PP.PRNO, PRTITLE, PRCONTENTS, PRSTATUS, STARTDATE, ENDDATE, PP.USERNO, USERNM
+             , (SELECT COUNT(*) FROM PRJ_MEMBER WHERE PRNO=PP.PRNO) MEMBERCNT
+             , (SELECT COUNT(*) FROM PRJ_TASK WHERE PRNO=PP.PRNO AND DELETEFLAG='N') TASKCNT
+             , (SELECT COUNT(*) FROM PRJ_TASK WHERE PRNO=PP.PRNO AND DELETEFLAG='N' AND PTSTATUS='4') DONECNT
+          FROM PRJ_PROJECT PP
+         INNER JOIN COM_USER CU ON CU.USERNO=PP.USERNO
+    </sql>
+
+    <!-- 참여 프로젝트. searchExt1='all'은 관리자용, searchType은 상태 -->
+    <sql id="includeProject">
+         WHERE PP.DELETEFLAG='N'
+         <if test="searchExt1!='all'">
+             AND EXISTS (SELECT 1 FROM PRJ_MEMBER WHERE PRNO=PP.PRNO AND USERNO=#{userno})
+         </if>
+         <if test="searchType!=null and searchType!=''">
+             AND PRSTATUS=#{searchType}
+         </if>
+         <if test="searchKeyword!=null and searchKeyword!=''">
+             AND PRTITLE LIKE CONCAT('%', #{searchKeyword}, '%')
+         </if>
+    </sql>
+
+    <select id="selectProjectCount" resultType="Integer" parameterType="gu.common.SearchVO">
+        SELECT COUNT(*)
+          FROM PRJ_PROJECT PP
+         <include refid="includeProject"/>
+    </select>
+
+    <select id="selectProjectList" resultType="gu.project.ProjectVO" parameterType="gu.common.SearchVO">
+         <include refid="projectColumns"/>
+         <include refid="includeProject"/>
+         ORDER BY UPDATEDATE DESC, PP.PRNO DESC
+         <include refid="gu.common.CommonMapper.paging"/>
+    </select>
+
+    <select id="selectRecentProject" resultType="gu.project.ProjectVO" parameterType="String">
+         <include refid="projectColumns"/>
+         WHERE PP.DELETEFLAG='N'
+           AND EXISTS (SELECT 1 FROM PRJ_MEMBER WHERE PRNO=PP.PRNO AND USERNO=#{userno})
+         ORDER BY UPDATEDATE DESC, PP.PRNO DESC
+         LIMIT 3
+    </select>
+
+    <select id="selectMyProjectCount" resultType="Integer" parameterType="String">
+        SELECT COUNT(*)
+          FROM PRJ_PROJECT PP
+         INNER JOIN PRJ_MEMBER PM ON PM.PRNO=PP.PRNO AND PM.USERNO=#{userno}
+         WHERE PP.DELETEFLAG='N' AND PRSTATUS='2'
+    </select>
+
+    <select id="selectProjectOne" resultType="gu.project.ProjectVO" parameterType="String">
+         <include refid="projectColumns"/>
+         WHERE PP.DELETEFLAG='N' AND PP.PRNO=#{prno}
+    </select>
+
+    <select id="selectProjectMember" resultType="gu.member.UserVO" parameterType="String">
+        SELECT CU.USERNO, USERNM, DEPTNM, CODENM USERPOSNM
+          FROM PRJ_MEMBER PM
+         INNER JOIN COM_USER CU ON CU.USERNO=PM.USERNO
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+          LEFT OUTER JOIN COM_CODE CC ON CC.CLASSNO=3 AND CC.CODECD=CU.USERPOS
+         WHERE PRNO=#{prno}
+         ORDER BY USERNM
+    </select>
+
+    <select id="selectProjectMemberCount" resultType="Integer" parameterType="gu.common.Field3VO">
+        SELECT COUNT(*) FROM PRJ_MEMBER WHERE PRNO=#{field1} AND USERNO=#{field2}
+    </select>
+
+    <insert id="insertProject" parameterType="gu.project.ProjectVO" useGeneratedKeys="true" keyProperty="prno">
+        INSERT INTO PRJ_PROJECT(PRTITLE, PRCONTENTS, PRSTATUS, STARTDATE, ENDDATE, USERNO, INSERTDATE, UPDATEDATE, DELETEFLAG)
+        VALUES (#{prtitle}, #{prcontents}, #{prstatus}, #{startdate}, #{enddate}, #{userno}, NOW(), NOW(), 'N')
+    </insert>
+
+    <update id="updateProject" parameterType="gu.project.ProjectVO">
+        UPDATE PRJ_PROJECT
+           SET PRTITLE=#{prtitle}, PRCONTENTS=#{prcontents}, PRSTATUS=#{prstatus}
+             , STARTDATE=#{startdate}, ENDDATE=#{enddate}, UPDATEDATE=NOW()
+         WHERE PRNO=#{prno}
+    </update>
+
+    <update id="updateProjectDate" parameterType="String">
+        UPDATE PRJ_PROJECT
+           SET UPDATEDATE=NOW()
+         WHERE PRNO=#{prno}
+    </update>
+
+    <update id="deleteProject" parameterType="String">
+        UPDATE PRJ_PROJECT
+           SET DELETEFLAG='Y'
+         WHERE PRNO=#{prno}
+    </update>
+
+    <delete id="deleteProjectMember" parameterType="String">
+        DELETE FROM PRJ_MEMBER WHERE PRNO=#{prno}
+    </delete>
+
+    <insert id="insertProjectMember" parameterType="gu.common.Field3VO">
+        INSERT INTO PRJ_MEMBER(PRNO, USERNO) VALUES (#{field1}, #{field2})
+    </insert>
+
+    <!-- 참여자에서 빠진 담당자는 비운다. -->
+    <update id="updateTaskManagerClear" parameterType="String">
+        UPDATE PRJ_TASK
+           SET MANAGERNO=NULL
+         WHERE PRNO=#{prno} AND MANAGERNO NOT IN (SELECT USERNO FROM PRJ_MEMBER WHERE PRNO=#{prno})
+    </update>
+
+    <!-- 업무 -->
+    <!-- 끝나지 않은 선행 업무 수. PT가 필요 -->
+    <sql id="waitCount">(SELECT COUNT(*) FROM PRJ_TASKLINK TL INNER JOIN PRJ_TASK PV ON PV.PTNO=TL.PREVNO AND PV.DELETEFLAG='N' AND PV.PTSTATUS!='4' WHERE TL.PTNO=PT.PTNO)</sql>
+
+    <select id="selectTaskList" resultType="gu.project.TaskVO" parameterType="String">
+        SELECT PTNO, PT.PRNO, PTTITLE, PTCONTENTS, PTSTATUS, PTPRIORITY, STARTDATE, DUEDATE, MANAGERNO, USERNM MANAGERNM, PT.USERNO, PARENTNO
+             , PT.PMNO, PMTITLE, CAST(PLANHOUR AS DOUBLE) PLANHOUR
+             , (SELECT CAST(SUM(TTHOUR) AS DOUBLE) FROM PRJ_TASKTIME WHERE PTNO=PT.PTNO) USEHOUR
+             , (SELECT GROUP_CONCAT(PREVNO ORDER BY PREVNO) FROM PRJ_TASKLINK WHERE PTNO=PT.PTNO) PREVNOS
+             , <include refid="waitCount"/> WAITCNT
+             , (SELECT COUNT(*) FROM PRJ_TASKREPLY WHERE PTNO=PT.PTNO AND TRTYPE='R') REPLYCNT
+             , (SELECT COUNT(*) FROM PRJ_TASKFILE WHERE PTNO=PT.PTNO) FILECNT
+             , (SELECT COUNT(*) FROM PRJ_TASK WHERE PARENTNO=PT.PTNO AND DELETEFLAG='N') SUBCNT
+             , (SELECT COUNT(*) FROM PRJ_TASK WHERE PARENTNO=PT.PTNO AND DELETEFLAG='N' AND PTSTATUS='4') SUBDONECNT
+          FROM PRJ_TASK PT
+          LEFT OUTER JOIN COM_USER CU ON CU.USERNO=PT.MANAGERNO
+          LEFT OUTER JOIN PRJ_MILESTONE PL ON PL.PMNO=PT.PMNO
+         WHERE PT.PRNO=#{prno} AND PT.DELETEFLAG='N'
+         ORDER BY PTPRIORITY DESC, IFNULL(DUEDATE, '9999'), PTNO
+    </select>
+
+    <select id="selectTaskOne" resultType="gu.project.TaskVO" parameterType="String">
+        SELECT PT.PTNO, PT.PRNO, PT.PTTITLE, PT.PTCONTENTS, PT.PTSTATUS, PT.PTPRIORITY, PT.STARTDATE, PT.DUEDATE, PT.MANAGERNO, PT.USERNO, PT.PARENTNO
+             , PARENT.PTTITLE PARENTTITLE, PRTITLE, CU.USERNM, MU.USERNM MANAGERNM, DATE_FORMAT(PT.INSERTDATE, '%Y-%m-%d') INSERTDATE
+             , PT.PMNO, PMTITLE, CAST(PT.PLANHOUR AS DOUBLE) PLANHOUR, <include refid="waitCount"/> WAITCNT
+          FROM PRJ_TASK PT
+         INNER JOIN PRJ_PROJECT PP ON PP.PRNO=PT.PRNO
+         INNER JOIN COM_USER CU ON CU.USERNO=PT.USERNO
+          LEFT OUTER JOIN COM_USER MU ON MU.USERNO=PT.MANAGERNO
+          LEFT OUTER JOIN PRJ_MILESTONE PL ON PL.PMNO=PT.PMNO
+          LEFT OUTER JOIN PRJ_TASK PARENT ON PARENT.PTNO=PT.PARENTNO AND PARENT.DELETEFLAG='N'
+         WHERE PT.PTNO=#{ptno} AND PT.DELETEFLAG='N'
+    </select>
+
+    <insert id="insertTask" parameterType="gu.project.TaskVO" useGeneratedKeys="true" keyProperty="ptno">
+        INSERT INTO PRJ_TASK(PRNO, PTTITLE, PTCONTENTS, PTSTATUS, PTPRIORITY, STARTDATE, DUEDATE, PARENTNO, PMNO, PLANHOUR, MANAGERNO, USERNO, INSERTDATE, UPDATEDATE, DELETEFLAG)
+        VALUES (#{prno}, #{pttitle}, #{ptcontents}, #{ptstatus}, #{ptpriority}, #{startdate}, #{duedate}, #{parentno}, #{pmno}, #{planhour}, #{managerno}, #{userno}, NOW(), NOW(), 'N')
+    </insert>
+
+    <update id="updateTask" parameterType="gu.project.TaskVO">
+        UPDATE PRJ_TASK
+           SET PTTITLE=#{pttitle}, PTCONTENTS=#{ptcontents}, PTSTATUS=#{ptstatus}, PTPRIORITY=#{ptpriority}
+             , STARTDATE=#{startdate}, DUEDATE=#{duedate}, PARENTNO=#{parentno}, PMNO=#{pmno}, PLANHOUR=#{planhour}, MANAGERNO=#{managerno}, UPDATEDATE=NOW()
+         WHERE PTNO=#{ptno}
+    </update>
+
+    <update id="updateTaskStatus" parameterType="gu.project.TaskVO">
+        UPDATE PRJ_TASK
+           SET PTSTATUS=#{ptstatus}, UPDATEDATE=NOW()
+         WHERE PTNO=#{ptno}
+    </update>
+
+    <update id="deleteTask" parameterType="String">
+        UPDATE PRJ_TASK
+           SET DELETEFLAG='Y'
+         WHERE PTNO=#{ptno}
+    </update>
+
+    <!-- 삭제한 업무의 하위 업무는 독립된 업무로 남긴다 -->
+    <update id="updateTaskParentClear" parameterType="String">
+        UPDATE PRJ_TASK SET PARENTNO=NULL WHERE PARENTNO=#{ptno}
+    </update>
+
+    <select id="selectSubTaskList" resultType="gu.project.TaskVO" parameterType="String">
+        SELECT PTNO, PTTITLE, PTSTATUS, DUEDATE, USERNM MANAGERNM
+          FROM PRJ_TASK PT
+          LEFT OUTER JOIN COM_USER CU ON CU.USERNO=PT.MANAGERNO
+         WHERE PARENTNO=#{ptno} AND PT.DELETEFLAG='N'
+         ORDER BY PTNO
+    </select>
+
+    <!-- 선후행 관계. field1: 업무, field2: 먼저 끝나야 하는 업무 -->
+    <select id="selectTaskLinkList" resultType="gu.common.Field3VO" parameterType="String">
+        SELECT TL.PTNO FIELD1, TL.PREVNO FIELD2
+          FROM PRJ_TASKLINK TL
+         INNER JOIN PRJ_TASK PT ON PT.PTNO=TL.PTNO
+         WHERE PT.PRNO=#{prno}
+    </select>
+
+    <insert id="insertTaskLink" parameterType="gu.common.Field3VO">
+        INSERT IGNORE INTO PRJ_TASKLINK(PTNO, PREVNO) VALUES (#{field1}, #{field2})
+    </insert>
+
+    <delete id="deleteTaskLink" parameterType="gu.common.Field3VO">
+        DELETE FROM PRJ_TASKLINK WHERE PTNO=#{field1} AND PREVNO=#{field2}
+    </delete>
+
+    <delete id="deleteTaskLinkAll" parameterType="String">
+        DELETE FROM PRJ_TASKLINK WHERE PTNO=#{ptno} OR PREVNO=#{ptno}
+    </delete>
+
+    <!-- 이 업무가 끝나서 시작할 수 있게 된 업무 -->
+    <select id="selectReadyTaskList" resultType="gu.project.TaskVO" parameterType="String">
+        SELECT PT.PTNO, PT.PRNO, PT.PTTITLE, PT.MANAGERNO
+          FROM PRJ_TASKLINK NX
+         INNER JOIN PRJ_TASK PT ON PT.PTNO=NX.PTNO AND PT.DELETEFLAG='N' AND PT.PTSTATUS!='4' AND PT.MANAGERNO IS NOT NULL
+         WHERE NX.PREVNO=#{ptno} AND <include refid="waitCount"/>=0
+    </select>
+
+    <!-- 마일스톤 -->
+    <select id="selectMilestoneList" resultType="gu.project.MilestoneVO" parameterType="String">
+        SELECT PMNO, PRNO, PMTITLE, PMDATE, PMDONE
+             , (SELECT COUNT(*) FROM PRJ_TASK WHERE PMNO=PL.PMNO AND DELETEFLAG='N') TASKCNT
+             , (SELECT COUNT(*) FROM PRJ_TASK WHERE PMNO=PL.PMNO AND DELETEFLAG='N' AND PTSTATUS='4') DONECNT
+          FROM PRJ_MILESTONE PL
+         WHERE PRNO=#{prno}
+         ORDER BY PMDATE, PMNO
+    </select>
+
+    <select id="selectMilestoneOne" resultType="gu.project.MilestoneVO" parameterType="String">
+        SELECT PMNO, PRNO, PMTITLE, PMDATE, PMDONE FROM PRJ_MILESTONE WHERE PMNO=#{pmno}
+    </select>
+
+    <insert id="insertMilestone" parameterType="gu.project.MilestoneVO" useGeneratedKeys="true" keyProperty="pmno">
+        INSERT INTO PRJ_MILESTONE(PRNO, PMTITLE, PMDATE, PMDONE) VALUES (#{prno}, #{pmtitle}, #{pmdate}, #{pmdone})
+    </insert>
+
+    <update id="updateMilestone" parameterType="gu.project.MilestoneVO">
+        UPDATE PRJ_MILESTONE SET PMTITLE=#{pmtitle}, PMDATE=#{pmdate}, PMDONE=#{pmdone} WHERE PMNO=#{pmno}
+    </update>
+
+    <update id="updateTaskMilestoneClear" parameterType="String">
+        UPDATE PRJ_TASK SET PMNO=NULL WHERE PMNO=#{pmno}
+    </update>
+
+    <delete id="deleteMilestone" parameterType="String">
+        DELETE FROM PRJ_MILESTONE WHERE PMNO=#{pmno}
+    </delete>
+
+    <!-- 투입 시간 -->
+    <select id="selectTaskTimeList" resultType="gu.project.TaskTimeVO" parameterType="String">
+        SELECT TTNO, PTNO, TT.USERNO, USERNM, TTDATE, CAST(TTHOUR AS DOUBLE) TTHOUR, TTMEMO
+          FROM PRJ_TASKTIME TT
+         INNER JOIN COM_USER CU ON CU.USERNO=TT.USERNO
+         WHERE PTNO=#{ptno}
+         ORDER BY TTDATE DESC, TTNO DESC
+    </select>
+
+    <!-- 사람별 합계 -->
+    <select id="selectProjectTimeList" resultType="gu.project.TaskTimeVO" parameterType="String">
+        SELECT TT.USERNO, USERNM, CAST(SUM(TTHOUR) AS DOUBLE) TTHOUR
+          FROM PRJ_TASKTIME TT
+         INNER JOIN PRJ_TASK PT ON PT.PTNO=TT.PTNO AND PT.DELETEFLAG='N'
+         INNER JOIN COM_USER CU ON CU.USERNO=TT.USERNO
+         WHERE PT.PRNO=#{prno}
+         GROUP BY TT.USERNO, USERNM
+         ORDER BY SUM(TTHOUR) DESC, USERNM
+    </select>
+
+    <!-- 하루에 등록한 시간의 합 -->
+    <select id="selectDayHour" resultType="java.math.BigDecimal" parameterType="gu.project.TaskTimeVO">
+        SELECT IFNULL(SUM(TTHOUR), 0) FROM PRJ_TASKTIME WHERE USERNO=#{userno} AND TTDATE=#{ttdate}
+    </select>
+
+    <insert id="insertTaskTime" parameterType="gu.project.TaskTimeVO">
+        INSERT INTO PRJ_TASKTIME(PTNO, USERNO, TTDATE, TTHOUR, TTMEMO, INSERTDATE) VALUES (#{ptno}, #{userno}, #{ttdate}, #{tthour}, #{ttmemo}, NOW())
+    </insert>
+
+    <delete id="deleteTaskTime" parameterType="gu.common.Field3VO">
+        DELETE FROM PRJ_TASKTIME WHERE TTNO=#{field1} AND USERNO=#{field2}
+    </delete>
+
+    <!-- 템플릿: 내가 만든 것과 모두에게 공개한 것 -->
+    <select id="selectTemplateList" resultType="gu.project.TemplateVO" parameterType="String">
+        SELECT PLNO, PLTITLE, TASKCNT, SHAREYN, PL.USERNO, USERNM, DATE_FORMAT(INSERTDATE, '%Y-%m-%d') INSERTDATE
+          FROM PRJ_TEMPLATE PL
+         INNER JOIN COM_USER CU ON CU.USERNO=PL.USERNO
+         WHERE PL.USERNO=#{userno} OR SHAREYN='Y'
+         ORDER BY PLTITLE, PLNO
+    </select>
+
+    <select id="selectTemplateOne" resultType="gu.project.TemplateVO" parameterType="gu.common.Field3VO">
+        SELECT PLNO, PLTITLE, PLDATA, SHAREYN, USERNO FROM PRJ_TEMPLATE WHERE PLNO=#{field1} AND (USERNO=#{field2} OR SHAREYN='Y')
+    </select>
+
+    <insert id="insertTemplate" parameterType="gu.project.TemplateVO" useGeneratedKeys="true" keyProperty="plno">
+        INSERT INTO PRJ_TEMPLATE(PLTITLE, PLDATA, TASKCNT, SHAREYN, USERNO, INSERTDATE) VALUES (#{pltitle}, #{pldata}, #{taskcnt}, #{shareyn}, #{userno}, NOW())
+    </insert>
+
+    <delete id="deleteTemplate" parameterType="String">
+        DELETE FROM PRJ_TEMPLATE WHERE PLNO=#{plno}
+    </delete>
+
+    <!-- 댓글과 변경 이력 -->
+    <select id="selectTaskReplyList" resultType="gu.project.TaskReplyVO" parameterType="String">
+        SELECT TRNO, PTNO, TR.USERNO, USERNM, TRTYPE, TRCONTENTS, DATE_FORMAT(INSERTDATE, '%Y-%m-%d %H:%i') INSERTDATE
+          FROM PRJ_TASKREPLY TR
+         INNER JOIN COM_USER CU ON CU.USERNO=TR.USERNO
+         WHERE PTNO=#{ptno}
+         ORDER BY TRNO
+    </select>
+
+    <insert id="insertTaskReply" parameterType="gu.project.TaskReplyVO">
+        INSERT INTO PRJ_TASKREPLY(PTNO, USERNO, TRTYPE, TRCONTENTS, INSERTDATE) VALUES (#{ptno}, #{userno}, #{trtype}, #{trcontents}, NOW())
+    </insert>
+
+    <delete id="deleteTaskReply" parameterType="gu.project.TaskReplyVO">
+        DELETE FROM PRJ_TASKREPLY WHERE TRNO=#{trno} AND USERNO=#{userno} AND TRTYPE='R'
+    </delete>
+
+    <!-- 첨부파일 -->
+    <select id="selectTaskFileList" resultType="gu.common.FileVO" parameterType="String">
+        SELECT FILENO, FILENAME, REALNAME, FILESIZE FROM PRJ_TASKFILE WHERE PTNO=#{ptno} ORDER BY FILENO
+    </select>
+
+    <insert id="insertTaskFile" parameterType="map">
+        INSERT INTO PRJ_TASKFILE(PTNO, USERNO, FILENAME, REALNAME, FILESIZE) VALUES (#{ptno}, #{userno}, #{file.filename}, #{file.realname}, #{file.filesize})
+    </insert>
+
+    <!-- field1: 업무, field2: 사용자, field3: 이름 -->
+    <select id="selectTaskFileOwner" resultType="gu.common.Field3VO" parameterType="String">
+        SELECT PTNO FIELD1, USERNO FIELD2, FILENAME FIELD3 FROM PRJ_TASKFILE WHERE FILENO=#{fileno}
+    </select>
+
+    <delete id="deleteTaskFile" parameterType="String">
+        DELETE FROM PRJ_TASKFILE WHERE FILENO=#{fileno}
+    </delete>
+
+    <!-- 내 업무: 참여 중인 모든 프로젝트에서 담당하거나 등록한 업무 -->
+    <sql id="includeMyTask">
+          FROM PRJ_TASK PT
+         INNER JOIN PRJ_PROJECT PP ON PP.PRNO=PT.PRNO AND PP.DELETEFLAG='N'
+         INNER JOIN PRJ_MEMBER PM ON PM.PRNO=PT.PRNO AND PM.USERNO=#{userno}
+          LEFT OUTER JOIN COM_USER CU ON CU.USERNO=PT.MANAGERNO
+         WHERE PT.DELETEFLAG='N'
+        <choose>
+            <when test="mine == 'created'">AND PT.USERNO=#{userno}</when>
+            <otherwise>AND PT.MANAGERNO=#{userno}</otherwise>
+        </choose>
+        <if test='done != "Y"'>AND PTSTATUS!='4'</if>
+        <if test="searchKeyword != null and searchKeyword != ''">AND CONCAT(PTTITLE, ' ', PRTITLE) LIKE CONCAT('%', #{searchKeyword}, '%')</if>
+    </sql>
+
+    <select id="selectMyTaskCount" resultType="Integer" parameterType="gu.project.TaskSearchVO">
+        SELECT COUNT(*) <include refid="includeMyTask"/>
+    </select>
+
+    <select id="selectMyTaskList" resultType="gu.project.TaskVO" parameterType="gu.project.TaskSearchVO">
+        SELECT PTNO, PT.PRNO, PRTITLE, PTTITLE, PTSTATUS, PTPRIORITY, PT.STARTDATE, DUEDATE, USERNM MANAGERNM
+        <include refid="includeMyTask"/>
+         ORDER BY PTSTATUS='4', IFNULL(DUEDATE, '9999'), PTPRIORITY DESC, PTNO
+        <include refid="gu.common.CommonMapper.paging"/>
+    </select>
+
+    <!-- 오늘이나 내일이 마감인데 아직 알리지 않은 업무 -->
+    <select id="selectDueTaskList" resultType="gu.project.TaskVO">
+        SELECT PTNO, PTTITLE, DUEDATE, MANAGERNO
+          FROM PRJ_TASK PT
+         INNER JOIN PRJ_PROJECT PP ON PP.PRNO=PT.PRNO AND PP.DELETEFLAG='N' AND PRSTATUS!='4'
+         WHERE PT.DELETEFLAG='N' AND PTSTATUS!='4' AND MANAGERNO IS NOT NULL
+           AND DUEDATE BETWEEN DATE_FORMAT(CURDATE(), '%Y-%m-%d') AND DATE_FORMAT(CURDATE() + INTERVAL 1 DAY, '%Y-%m-%d')
+           AND IFNULL(DUEALERT, '')!=DUEDATE
+    </select>
+
+    <update id="updateTaskDueAlert" parameterType="gu.project.TaskVO">
+        UPDATE PRJ_TASK SET DUEALERT=#{duedate} WHERE PTNO=#{ptno} AND IFNULL(DUEALERT, '')!=#{duedate}
+    </update>
+</mapper>

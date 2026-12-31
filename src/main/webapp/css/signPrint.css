@@ -1,0 +1,44 @@
+/* 결재문서 인쇄(SignDocPrint.jsp) */
+/* 용지를 지정하지 않으면 프린터의 기본 용지(사진 용지 등)로 출력된다 */
+@page {
+	size: A4 portrait;
+	margin: 18mm 16mm;
+	/* 여백에 내용을 지정하면 브라우저가 넣는 날짜, 제목, 주소가 출력되지 않는다 (Chrome, Edge) */
+	@top-center { content: " "; }
+	@bottom-center { content: counter(page) " / " counter(pages); font: 9pt "Malgun Gothic", sans-serif; color: #555; }
+}
+* { box-sizing: border-box; }
+body { font-family: "Malgun Gothic", sans-serif; font-size: 10.5pt; line-height: 1.6; color: #000; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+h1 { text-align: center; font-size: 22pt; line-height: 1.3; letter-spacing: 0.15em; margin: 0 0 8mm; }
+/* 결재란: 오른쪽 정렬. 칸의 선이 겹치도록 1px씩 당긴다 */
+.signBox { margin: 0 0 3mm; break-inside: avoid; font-size: 9.5pt; line-height: 1.4; }
+.signTitle { display: flex; align-items: center; justify-content: center; width: 8mm; min-height: 0; border-color: #666; background: #f3f3f3; font-weight: bold; }
+.signTitle br:first-child { display: none; }
+.signPath { gap: 0; margin-left: 0; }
+.signArea { display: flex; flex-direction: column; width: 21mm; margin: 0 0 -1px -1px; border-color: #666; }
+.signBox .signPath { padding-bottom: 1px; }
+.signAreaTop, .signAreaBottom { min-height: 6mm; padding: 0.7mm 1mm; overflow-wrap: anywhere; }
+.signAreaTop { background: #f3f3f3; }
+.signAreaCenter, .signAreaCenter:has(.signDeputy) { display: flex; flex: 1 0 14mm; flex-direction: column; align-items: center; justify-content: center; height: auto; padding: 0 1mm; border-color: #666; }
+.signDeputy { font-size: 8pt; }
+/* 문서 정보. 제목 칸의 너비를 고정해야 내용 칸이 좁아지지 않는다 */
+.docInfo { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 6mm 0; }
+.docInfo tr { break-inside: avoid; }
+.docInfo th, .docInfo td { border: 1px solid #666; padding: 1.6mm 2.5mm; text-align: left; overflow-wrap: anywhere; }
+.docInfo th { width: 25mm; background: #f3f3f3; text-align: center; }
+/* 본문이 결재란 위에 겹쳐 보이지 않게 한다 */
+.docBody { position: relative; overflow: hidden; contain: paint; overflow-wrap: anywhere; }
+.docBody > :first-child { margin-top: 0; }
+.docBody img { max-width: 100%; }
+.docBody table { border-collapse: collapse; max-width: 100%; }
+.docBody table td, .docBody table th { border: 1px solid #999; padding: 4px 6px; }
+.docBody tr, .docBody img { break-inside: avoid; }
+/* 입력항목. 화면 너비와 상관없이 두 칸으로 출력한다 */
+.docFields { grid-template-columns: 1fr 1fr; border-color: #666; margin-bottom: 6mm; }
+.docField, .docFieldTable th, .docFieldTable td { border-color: #666; }
+.docFieldName { width: 25mm; border-right: 1px solid #666; background: #f3f3f3; text-align: center; }
+.docFieldTable { overflow: visible; }
+.docFieldTable th, .docFieldTable td { overflow-wrap: anywhere; }
+.docFieldTable tr { break-inside: avoid; }
+/* 결재란의 세로 제목 (영어) */
+.signVertical { writing-mode: vertical-rl; }

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.main.IndexMapper">
+
+    <select id="selectRecentNews" parameterType="String" resultType="gu.board.BoardVO">
+        SELECT BRDNO, BRDTITLE, DATE_FORMAT(BRDDATE,'%Y-%m-%d') BRDDATE
+             , TB.USERNO, USERNM BRDWRITER, BGNAME, TB.BGNO
+             , (SELECT COUNT(*) FROM TBL_BOARDREPLY WHERE BRDNO=TB.BRDNO AND REDELETEFLAG='N') REPLYCNT
+          FROM TBL_BOARD TB
+         INNER JOIN COM_USER CU ON TB.USERNO=CU.USERNO
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+         WHERE BRDDELETEFLAG='N' AND TBG.BGDELETEFLAG='N' AND TBG.BGUSED='Y'
+         <include refid="gu.board.BoardMapper.boardDeptAuth"/>
+         ORDER BY BRDDATE DESC, BRDNO DESC 
+         LIMIT 15
+    </select> 
+    
+    <select id="selectTimeLine" parameterType="String" resultType="gu.board.BoardReplyVO" >
+        SELECT TB.BRDNO, LEFT(TB.BRDTITLE, 10) REMEMO, USERNM REWRITER, PHOTO
+             , UF_DATETIME2STRING(REDATE) REDATE
+          FROM TBL_BOARD TB
+         INNER JOIN TBL_BOARDREPLY TBR ON TBR.BRDNO=TB.BRDNO
+         INNER JOIN COM_USER CU ON TBR.USERNO=CU.USERNO
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+         WHERE BRDDELETEFLAG='N' AND REDELETEFLAG='N' AND TBG.BGDELETEFLAG='N' AND TBG.BGUSED='Y'
+         <include refid="gu.board.BoardMapper.boardDeptAuth"/>
+         ORDER BY TBR.REDATE DESC
+         LIMIT 20
+    </select>
+    
+    <select id="selectNoticeListTop5" parameterType="String" resultType="gu.board.BoardVO">
+        SELECT BRDNO, BRDTITLE, DATE_FORMAT(BRDDATE,'%Y-%m-%d') BRDDATE, BRDNOTICE
+             , TB.USERNO, USERNM BRDWRITER
+          FROM TBL_BOARD TB
+         INNER JOIN COM_USER CU ON TB.USERNO=CU.USERNO
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+         WHERE BRDDELETEFLAG='N' AND BRDNOTICE='Y' AND TBG.BGDELETEFLAG='N' AND TBG.BGUSED='Y'
+         <include refid="gu.board.BoardMapper.boardDeptAuth"/>
+         <include refid="gu.board.BoardMapper.noticePeriod"/>
+         ORDER BY BRDDATE DESC, BRDNO DESC 
+         LIMIT 5
+    </select> 
+     
+
+    <!-- 요약 지표. 결재/프로젝트/일정은 각 매퍼의 조건과 동일하게 유지 -->
+    <select id="selectMySignCount" parameterType="String" resultType="Integer">
+        SELECT COUNT(*)
+          FROM SGN_DOC
+         WHERE DELETEFLAG='N' AND DOCSTATUS IN ('1','2') AND USERNO=#{userno}
+    </select>
+
+    <!-- 참여(기안, 결재, 참조)한 결재 문서 -->
+    <select id="selectRecentSign" parameterType="String" resultType="gu.sign.SignDocVO">
+        SELECT SD.DOCNO, DOCTITLE, SD.USERNO, IFNULL(SD.DRAFTNM, USERNM) USERNM, IFNULL(SD.DOCTYPENM, SDT.DTTITLE) DTTITLE
+             , DATE_FORMAT(UPDATEDATE,'%Y-%m-%d') UPDATEDATE, CODENM DOCSTATUS
+          FROM SGN_DOC SD
+         INNER JOIN COM_USER CU ON SD.USERNO=CU.USERNO
+         INNER JOIN SGN_DOCTYPE SDT ON SDT.DTNO=SD.DTNO
+         INNER JOIN COM_CODE CC ON CC.CODECD=SD.DOCSTATUS AND CLASSNO='2'
+         WHERE SD.DELETEFLAG='N'
+           AND (SD.USERNO=#{userno}
+                OR (SD.DOCSTATUS!='0' AND (EXISTS (SELECT 1 FROM SGN_SIGN WHERE DOCNO=SD.DOCNO AND USERNO=#{userno})
+                                        OR EXISTS (SELECT 1 FROM SGN_DOCREF WHERE DOCNO=SD.DOCNO AND USERNO=#{userno} AND (SRTYPE='3' OR SD.DOCSTATUS='4')))))
+         ORDER BY SD.UPDATEDATE DESC, SD.DOCNO DESC
+         LIMIT 6
+    </select>
+</mapper>
+

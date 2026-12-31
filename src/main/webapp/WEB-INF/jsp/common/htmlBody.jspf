@@ -1,0 +1,5 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 사용자나 외부에서 작성한 HTML(bodyHtml)을 스크립트가 실행되지 않는 iframe(sandbox, CSP)에 표시한다.
+     HTML 본문은 escapeXml="false"로 직접 출력하지 말고 이 파일을 사용한다. allow-scripts를 추가하면 안 된다. --%>
+<c:set var="bodyHead"><!DOCTYPE html><html<c:if test="${ui.menuTheme=='dark'}"> data-bs-theme="dark"</c:if>><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'"><base target="_blank"><link rel="stylesheet" href="${asset['css/sb-admin/bootstrap.min.css']}"><link rel="stylesheet" href="${asset['css/sb-admin/sb-admin-2.css']}"><link rel="stylesheet" href="${asset['css/htmlBody.css']}"></head><body class="htmlContent"></c:set>
+<iframe class="htmlBody" title="${t['본문']}" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" data-onload="fn_fitHtmlBody(this)" srcdoc="<c:out value="${bodyHead}${bodyHtml}"/>"></iframe>

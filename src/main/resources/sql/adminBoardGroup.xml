@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.admin.board.BoardGroupMapper">
+    <select id="selectBoardGroupList" resultType="gu.common.TreeVO" >
+        SELECT BGNO 'KEY', BGNAME TITLE, BGPARENT PARENT
+          FROM TBL_BOARDGROUP
+         WHERE BGDELETEFLAG='N' 
+         ORDER BY BGNO  
+    </select> 
+    
+    <select id="selectBoardMenuList" resultType="gu.admin.board.BoardGroupVO">
+        SELECT BGNO, BGNAME, BGPARENT, BGUSED
+          FROM TBL_BOARDGROUP
+         WHERE BGDELETEFLAG='N' 
+         ORDER BY BGNO
+    </select>
+
+    <insert id="insertBoardGroup" parameterType="gu.admin.board.BoardGroupVO" useGeneratedKeys="true" keyProperty="bgno">
+        INSERT INTO TBL_BOARDGROUP(BGNAME, BGUSED, BGREPLY, BGREADONLY, BGNOTICE, BGDEPT, BGPARENT, BGDELETEFLAG, BGDATE)
+        VALUES (#{bgname}, #{bgused}, #{bgreply}, #{bgreadonly}, #{bgnotice}, #{bgdept}, #{bgparent}, 'N', NOW() )
+    </insert>
+    
+    <update id="updateBoardGroup" parameterType="gu.admin.board.BoardGroupVO">
+        UPDATE TBL_BOARDGROUP
+           SET BGNAME=#{bgname}, BGUSED=#{bgused}, BGREPLY=#{bgreply}
+             , BGREADONLY=#{bgreadonly}, BGNOTICE=#{bgnotice}, BGDEPT=#{bgdept}
+         WHERE BGNO=#{bgno}
+    </update> 
+        
+    <select id="selectBoardGroupOne" parameterType="String" resultType="gu.admin.board.BoardGroupVO">
+        SELECT BGNO, BGNAME, BGUSED, BGREPLY, BGREADONLY, BGNOTICE, BGDEPT
+             , (SELECT GROUP_CONCAT(CD.DEPTNO ORDER BY CD.DEPTNO) FROM TBL_BOARDAUTH BA INNER JOIN COM_DEPT CD ON CD.DEPTNO=BATARGET WHERE BA.BGNO=TBG.BGNO AND BATYPE='D') AUTHDEPTS
+             , (SELECT GROUP_CONCAT(CD.DEPTNM ORDER BY CD.DEPTNO SEPARATOR '\n') FROM TBL_BOARDAUTH BA INNER JOIN COM_DEPT CD ON CD.DEPTNO=BATARGET WHERE BA.BGNO=TBG.BGNO AND BATYPE='D') AUTHDEPTNMS
+             , (SELECT GROUP_CONCAT(CU.USERNO ORDER BY CU.USERNO) FROM TBL_BOARDAUTH BA INNER JOIN COM_USER CU ON CU.USERNO=BATARGET WHERE BA.BGNO=TBG.BGNO AND BATYPE='U' AND CU.DELETEFLAG='N') AUTHUSERS
+             , (SELECT GROUP_CONCAT(CU.USERNM ORDER BY CU.USERNO) FROM TBL_BOARDAUTH BA INNER JOIN COM_USER CU ON CU.USERNO=BATARGET WHERE BA.BGNO=TBG.BGNO AND BATYPE='U' AND CU.DELETEFLAG='N') AUTHUSERNMS
+          FROM TBL_BOARDGROUP TBG
+         WHERE BGDELETEFLAG='N' AND BGNO=#{bgno} 
+    </select> 
+
+    <delete id="deleteBoardGroup" parameterType="String">
+        UPDATE TBL_BOARDGROUP
+           SET BGDELETEFLAG='Y'
+         WHERE BGNO=#{bgno}
+    </delete> 
+
+    <delete id="deleteBoardAuthList" parameterType="String">
+        DELETE FROM TBL_BOARDAUTH WHERE BGNO=#{bgno}
+    </delete>
+
+    <!-- field1: 게시판, field2: D 부서, U 사용자, field3: 번호 -->
+    <insert id="insertBoardAuth" parameterType="gu.common.Field3VO">
+        INSERT IGNORE INTO TBL_BOARDAUTH(BGNO, BATYPE, BATARGET) VALUES (#{field1}, #{field2}, #{field3})
+    </insert>
+
+</mapper>
+

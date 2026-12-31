@@ -1,0 +1,1694 @@
+/*!
+ * Based on Start Bootstrap - SB Admin 2 (http://startbootstrap.com/)
+ * Copyright 2013-2016 Start Bootstrap
+ * Licensed under MIT (https://github.com/BlackrockDigital/startbootstrap/blob/gh-pages/LICENSE)
+ * Bootstrap 5.3 용으로 수정
+ */
+
+/* 관리자의 화면 설정(gu.admin.ui.UiTheme)이 바꾸는 값. 여기에는 기본값을 둔다. 색상을 직접 쓰지 말고 이 변수를 사용한다.
+   글자와 아이콘은 흰 바탕에서 읽을 수 있는 --bs-link-color, 바탕은 --gw-primary와 --gw-on-primary(그 위의 글자) */
+:root {
+    --gw-primary: #337ab7;
+    --gw-on-primary: #fff;
+    --gw-shade: #000;
+    --gw-primary-hover: color-mix(in srgb, var(--gw-primary) 79%, var(--gw-shade));
+    --gw-primary-active: color-mix(in srgb, var(--gw-primary) 63%, var(--gw-shade));
+    --gw-tint: color-mix(in srgb, var(--gw-primary) 8%, var(--bs-body-bg));
+    --gw-tint-strong: color-mix(in srgb, var(--gw-primary) 14%, var(--bs-body-bg));
+    --gw-font-size: .875rem;
+    --gw-list-height: 35px;
+    --gw-list-pad: 5px;
+    /* 바탕과 선. 흰 바탕은 --bs-body-bg, 글자는 --bs-body-color */
+    --gw-page: #f8f8f8;
+    --gw-soft: #f7f7f7;
+    --gw-soft-strong: #eee;
+    --gw-line: #dedede;
+    --gw-line-soft: #eee;
+    --gw-line-strong: #ccc;
+    --gw-muted: #6c757d;
+    --gw-faint: #999;
+    --gw-day: 100%;             /* 공휴일의 색도 같다 */
+    --gw-category: 100%;        /* 일정 종류의 색을 글자에 쓸 때의 비율. 나머지는 흰색 */
+    --gw-menu-bg: #f8f8f8;
+    --gw-menu-border: #e7e7e7;
+    --gw-menu-hover: #eee;
+    --gw-menu-color: var(--bs-link-color);
+    --gw-menu-hover-color: var(--bs-link-hover-color);
+    --gw-menu-brand: #777;
+    --gw-menu-icon: none;
+    accent-color: var(--gw-primary);
+    --bs-primary-rgb: 51, 122, 183;
+    --bs-body-font-size: var(--gw-font-size);
+    --bs-body-line-height: 1.43;
+    --bs-body-color: #333;
+    --bs-body-color-rgb: 51, 51, 51;
+    --bs-link-color: #337ab7;
+    --bs-link-color-rgb: 51, 122, 183;
+    --bs-link-hover-color: #23527c;
+    --bs-link-hover-color-rgb: 35, 82, 124;
+}
+
+/* ---- 어둡게 (화면 설정). head.jspf에서 html에 data-bs-theme="dark"를 붙인다. Bootstrap의 어두운 색에 이 화면의 색을 더한다 ---- */
+[data-bs-theme=dark] {
+    --bs-body-bg: #1b232b;
+    --bs-body-bg-rgb: 27, 35, 43;
+    --bs-body-color: #d5dbe1;
+    --bs-body-color-rgb: 213, 219, 225;
+    --bs-border-color: #3a4651;
+    --bs-link-color: #7db3e0;
+    --bs-link-color-rgb: 125, 179, 224;
+    --bs-link-hover-color: #a9cdeb;
+    --bs-link-hover-color-rgb: 169, 205, 235;
+    --gw-tint: color-mix(in srgb, var(--gw-primary) 16%, var(--bs-body-bg));
+    --gw-tint-strong: color-mix(in srgb, var(--gw-primary) 32%, var(--bs-body-bg));
+    --gw-page: #151b21;
+    --gw-soft: #26313b;
+    --gw-soft-strong: #2d3944;
+    --gw-line: #3a4651;
+    --gw-line-soft: #2d3944;
+    --gw-line-strong: #4a5763;
+    --gw-muted: #a3adb7;
+    --gw-faint: #8f9aa5;
+    --gw-day: 65%;
+    --gw-category: 45%;
+}
+
+/* 어둡게 쓰는 화면을 인쇄할 때(head.jspf). 바탕색은 인쇄되지 않으므로 밝은 화면의 색으로 되돌린다 */
+:root[data-bs-theme=print] {
+    --bs-link-color: #23527c;
+    --bs-link-color-rgb: 35, 82, 124;
+    --gw-menu-bg: #f8f8f8;
+    --gw-menu-border: #e7e7e7;
+    --gw-menu-hover: #eee;
+    --gw-menu-color: var(--bs-link-color);
+    --gw-menu-hover-color: var(--bs-link-color);
+    --gw-menu-brand: #777;
+    --gw-menu-icon: none;
+}
+
+[data-bs-theme=dark] .btn-light {
+    --bs-btn-color: var(--bs-body-color);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--gw-soft-strong);
+    --bs-btn-hover-border-color: var(--gw-line-strong);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--gw-soft-strong);
+    --bs-btn-active-border-color: var(--gw-line-strong);
+    --bs-btn-disabled-color: var(--gw-faint);
+    --bs-btn-disabled-bg: var(--bs-body-bg);
+    --bs-btn-disabled-border-color: var(--gw-line);
+}
+
+[data-bs-theme=dark] .btn-outline-secondary {
+    --bs-btn-color: var(--gw-muted);
+    --bs-btn-border-color: var(--gw-line-strong);
+}
+
+[data-bs-theme=dark] .btn-outline-danger {
+    --bs-btn-color: #ea868f;
+}
+
+/* Bootstrap의 표 강조색은 어두운 화면에서도 밝다 */
+[data-bs-theme=dark] :is(.table-primary, .table-info, .table-secondary, .table-light, .table-active) {
+    --bs-table-color: var(--bs-body-color);
+    --bs-table-bg: var(--gw-tint-strong);
+    --bs-table-border-color: var(--gw-line);
+    --bs-table-hover-color: #fff;
+    --bs-table-hover-bg: var(--gw-tint-strong);
+}
+
+[data-bs-theme=dark] :is(.table-warning, .table-danger) {
+    --bs-table-color: var(--bs-body-color);
+    --bs-table-bg: #4a3a22;
+    --bs-table-border-color: var(--gw-line);
+    --bs-table-hover-color: #fff;
+    --bs-table-hover-bg: #4a3a22;
+}
+
+[data-bs-theme=dark] .text-primary {
+    color: var(--bs-link-color) !important;
+}
+
+[data-bs-theme=dark] .text-danger {
+    color: #ea868f !important;
+}
+
+[data-bs-theme=dark] .text-success {
+    color: #75b798 !important;
+}
+
+[data-bs-theme=dark] .notice {
+    color: #ff7b7b;
+}
+
+[data-bs-theme=dark] .card-red a,
+[data-bs-theme=dark] .card-red a:hover {
+    color: #f19c99;
+}
+
+[data-bs-theme=dark] .form-control[readonly] {
+    color: var(--gw-muted);
+}
+
+body {
+    background-color: var(--gw-page);
+}
+
+a {
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+label {
+    font-weight: 700;
+}
+
+.checkbox {
+    margin: 10px 0;
+}
+
+.checkbox label,
+.checkbox-inline label {
+    margin-right: 10px;
+    font-weight: 400;
+}
+
+.checkbox input,
+.checkbox-inline input {
+    margin-right: 4px;
+    vertical-align: middle;
+}
+
+/* ---- Bootstrap 5 조정 ---- */
+.btn {
+    --bs-btn-font-size: var(--gw-font-size);
+    white-space: nowrap;
+}
+
+/* 버튼 아이콘 (css/icons.svg) */
+.icon {
+    vertical-align: -.125em;
+}
+
+.btn-lg {
+    --bs-btn-font-size: 1.125rem;
+}
+
+.btn-light {
+    --bs-btn-bg: var(--bs-body-bg);
+    --bs-btn-border-color: var(--gw-line-strong);
+}
+
+.btn-primary {
+    --bs-btn-color: var(--gw-on-primary);
+    --bs-btn-bg: var(--gw-primary);
+    --bs-btn-border-color: color-mix(in srgb, var(--gw-primary) 90%, var(--gw-shade));
+    --bs-btn-hover-color: var(--gw-on-primary);
+    --bs-btn-hover-bg: var(--gw-primary-hover);
+    --bs-btn-hover-border-color: var(--gw-primary-active);
+    --bs-btn-active-color: var(--gw-on-primary);
+    --bs-btn-active-bg: var(--gw-primary-hover);
+    --bs-btn-active-border-color: var(--gw-primary-active);
+    --bs-btn-disabled-color: var(--gw-on-primary);
+    --bs-btn-disabled-bg: var(--gw-primary);
+    --bs-btn-disabled-border-color: var(--gw-primary);
+    --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--bs-link-color);
+    --bs-btn-border-color: var(--bs-link-color);
+    --bs-btn-hover-color: var(--gw-on-primary);
+    --bs-btn-hover-bg: var(--gw-primary);
+    --bs-btn-hover-border-color: var(--gw-primary);
+    --bs-btn-active-color: var(--gw-on-primary);
+    --bs-btn-active-bg: var(--gw-primary-hover);
+    --bs-btn-active-border-color: var(--gw-primary-active);
+    --bs-btn-disabled-color: var(--bs-link-color);
+    --bs-btn-disabled-border-color: var(--bs-link-color);
+    --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
+}
+
+/* 목록 아래: 왼쪽에 건수, 가운데에 페이지 번호 */
+.pagingBar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 10px;
+    margin: 16px 0 4px;
+}
+
+.pagingInfo {
+    color: var(--gw-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.pagination {
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0;
+    --bs-pagination-font-size: var(--gw-font-size);
+    --bs-pagination-padding-x: .5rem;
+    --bs-pagination-color: var(--gw-muted);
+    --bs-pagination-bg: transparent;
+    --bs-pagination-border-color: transparent;
+    --bs-pagination-hover-color: var(--bs-link-hover-color);
+    --bs-pagination-hover-bg: var(--gw-tint);
+    --bs-pagination-hover-border-color: transparent;
+    --bs-pagination-focus-color: var(--bs-link-hover-color);
+    --bs-pagination-focus-bg: var(--gw-tint);
+    --bs-pagination-disabled-color: var(--gw-line-strong);
+    --bs-pagination-disabled-bg: transparent;
+    --bs-pagination-disabled-border-color: transparent;
+    --bs-pagination-active-color: var(--gw-on-primary);
+    --bs-pagination-active-bg: var(--gw-primary);
+    --bs-pagination-active-border-color: var(--gw-primary);
+}
+
+.pagination .page-link {
+    min-width: 34px;
+    border-radius: 6px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.pagination .page-item:not(:first-child) .page-link {
+    margin-left: 0;
+}
+
+.pagination .active .page-link {
+    font-weight: 700;
+}
+
+.form-control,
+.form-select {
+    font-size: var(--gw-font-size);
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: color-mix(in srgb, var(--gw-primary) 60%, #fff);
+    box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--gw-primary) 22%, transparent);
+}
+
+.form-check-input:checked {
+    background-color: var(--gw-primary);
+    border-color: var(--gw-primary);
+}
+
+.dropdown-menu {
+    --bs-dropdown-font-size: var(--gw-font-size);
+    --bs-dropdown-link-active-color: var(--gw-on-primary);
+    --bs-dropdown-link-active-bg: var(--gw-primary);
+}
+
+.form-control[readonly] {
+    background-color: var(--gw-soft-strong);
+}
+
+.form-select {
+    padding-right: 1.4rem;
+    padding-left: .5rem;
+    background-position: right .4rem center;
+    background-size: 12px 10px;
+}
+
+/* 바깥 여백(container)과 안쪽 여백(row)이 다르면 가로 스크롤이 생긴다 */
+.container,
+.row {
+    --bs-gutter-x: 30px;
+}
+
+/* 알림창(notify.js). 여러 개면 하나의 목록처럼 붙인다. 그림자는 서로 겹치지 않게 전체에 한 번만 */
+#pushBox {
+    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .18));
+}
+
+#pushBox .toast {
+    --bs-toast-spacing: 0;
+    --bs-toast-bg: var(--bs-body-bg);
+    --bs-toast-border-color: var(--gw-line);
+    margin-bottom: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+/* 내용만 바뀔 때는 깜박이지 않게 */
+#pushBox .toast.again.showing {
+    opacity: 1;
+}
+
+#pushBox .toast:not(:first-child) {
+    border-top: 0;
+}
+
+#pushBox .toast:first-child {
+    border-top-left-radius: var(--bs-border-radius);
+    border-top-right-radius: var(--bs-border-radius);
+}
+
+#pushBox .toast:last-child {
+    border-bottom-right-radius: var(--bs-border-radius);
+    border-bottom-left-radius: var(--bs-border-radius);
+}
+
+.card {
+    margin-bottom: 20px;
+}
+
+.card-title {
+    margin: 0;
+    font-size: 16px;
+}
+
+.calendarColumn .card-header {
+    padding-right: 2px;
+    padding-left: 2px;
+    white-space: nowrap;
+}
+
+.card-red {
+    border-color: #d9534f;
+}
+
+.card-red > .card-header {
+    border-color: #d9534f;
+    color: #fff;
+    background-color: #d9534f;
+}
+
+.card-red a {
+    color: #d9534f;
+}
+
+.card-red a:hover {
+    color: #b52b27;
+}
+
+.page-header {
+    margin: 40px 0 20px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid var(--gw-line-soft);
+    font-size: 36px;
+}
+
+/* 부서, 게시판 트리 (js/wunderbaum) */
+div.wunderbaum.orgTree {
+    --wb-font-stack: inherit;
+    --wb-node-text-color: var(--bs-body-color);
+    --wb-background-color: var(--bs-body-bg);
+    --wb-hover-color: var(--gw-tint);
+    --wb-active-color: var(--gw-tint-strong);
+    --wb-active-hover-color: var(--gw-tint-strong);
+    --wb-active-color-grayscale: var(--gw-tint-strong);
+    --wb-active-hover-color-grayscale: var(--gw-tint-strong);
+    --wb-active-border-color: transparent;
+    --wb-active-hover-border-color: transparent;
+    --wb-active-border-color-grayscale: transparent;
+    --wb-icon-outer-height: 28px;
+    border: 0;
+    border-radius: 0;
+    overflow: hidden auto;
+}
+
+div.wunderbaum.orgTree div.wb-row {
+    cursor: pointer;
+}
+
+div.wunderbaum.orgTree span.wb-node i.wb-expander,
+div.wunderbaum.orgTree span.wb-node i.wb-icon {
+    padding: 0;
+    font-size: 13px;
+    line-height: 28px;
+    text-align: center;
+    vertical-align: top;
+}
+
+div.wunderbaum.orgTree span.wb-node i.wb-expander {
+    color: var(--gw-faint);
+    font-size: 10px;
+}
+
+div.wunderbaum.orgTree span.wb-node i.wb-icon {
+    color: #8a9bb0;
+}
+
+div.wunderbaum.orgTree span.wb-node i.fa-folder,
+div.wunderbaum.orgTree span.wb-node i.fa-folder-open {
+    color: var(--bs-link-color);
+}
+
+div.wunderbaum.orgTree span.wb-node span.wb-title {
+    padding-left: 4px;
+}
+
+div.wunderbaum.orgTree div.wb-row.wb-active span.wb-title {
+    color: var(--bs-link-hover-color);
+    font-weight: 700;
+}
+
+.modal-title {
+    font-size: 18px;
+}
+
+/* ---- layout ---- */
+/* 왼쪽 메뉴의 바탕은 body가 채운다. 별창에서는 아래의 .inLayer body가 우선한다 */
+body:has(.sidebar) {
+    background-color: var(--gw-menu-bg);
+}
+
+#wrapper {
+    width: 100%;
+}
+
+#page-wrapper {
+    display: flow-root;
+    padding: 0 15px;
+    min-height: calc(100vh - 51px);
+    background-color: var(--bs-body-bg);
+}
+
+/* 본문을 바꾸는 동안 (module.js). 금방 끝나면 표시하지 않는다 */
+#page-wrapper {
+    transition: opacity .1s;
+}
+
+.moduleLoading {
+    cursor: progress;
+}
+
+.moduleLoading #page-wrapper {
+    opacity: .6;
+    transition-delay: .3s;
+}
+
+.topbar {
+    min-height: 51px;
+    padding: 0 15px;
+    background-color: var(--gw-menu-bg);
+    border-bottom: 1px solid var(--gw-menu-border);
+}
+
+.topbar .navbar-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--gw-menu-brand);
+    font-size: 18px;
+}
+
+.topbar .siteLogo {
+    max-width: 200px;
+    max-height: 32px;
+}
+
+.topbar .navbar-toggler-icon {
+    filter: var(--gw-menu-icon);
+}
+
+.navbar-top-links > li > a {
+    display: block;
+    position: relative;
+    padding: 15px;
+    color: var(--gw-menu-color);
+}
+
+.navbar-top-links > li > a:hover {
+    color: var(--gw-menu-hover-color);
+}
+
+.navbar-top-links .dropdown-menu {
+    font-size: var(--gw-font-size);
+}
+
+.navbar-top-links .dropdown-alerts {
+    width: min(310px, calc(100vw - 30px));
+}
+
+.navbar-top-links .dropdown-alerts .dropdown-item {
+    white-space: normal;
+}
+
+.sidebar ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* 하위 메뉴는 펼쳤을 때만 표시 (sb-admin-2.js) */
+.sidebar li > ul {
+    display: none;
+}
+
+.sidebar li.mm-active > ul {
+    display: block;
+}
+
+.sidebar ul li {
+    border-bottom: 1px solid var(--gw-menu-border);
+}
+
+.sidebar ul li a {
+    display: block;
+    padding: 10px 15px;
+    color: var(--gw-menu-color);
+}
+
+.sidebar ul li a:hover,
+.sidebar ul li a.active {
+    color: var(--gw-menu-hover-color);
+    background-color: var(--gw-menu-hover);
+    text-decoration: none;
+}
+
+.sidebar .arrow {
+    --fa: "\f104";
+    float: right;
+    line-height: inherit;
+}
+
+.sidebar .mm-active > a > .arrow {
+    --fa: "\f107";
+}
+
+.sidebar .nav-second-level li {
+    border-bottom: 0;
+}
+
+.sidebar .nav-second-level li a {
+    padding-left: 37px;
+}
+
+/* 하위 게시판은 단계마다 들여쓴다 */
+.sidebar .nav-second-level ul {
+    padding-left: 15px;
+}
+
+@media (min-width: 768px) {
+    #page-wrapper {
+        margin: 0 0 0 250px;
+        padding: 0 30px;
+        border-left: 1px solid var(--gw-menu-border);
+    }
+
+    .topbar .navbar-toggler {
+        display: none;
+    }
+
+    .sidebar {
+        z-index: 1;
+        position: absolute;
+        width: 250px;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .topbar {
+        position: relative;
+        flex-wrap: nowrap;
+    }
+
+    .navbar-top-links > li > a {
+        padding: 15px 10px;
+    }
+
+    /* 이름이 길면 이름을 줄인다 */
+    .navbar-top-links {
+        flex: none;
+        flex-wrap: nowrap;
+    }
+
+    .topbar .siteLogo {
+        max-width: 90px;
+    }
+
+    /* 아이콘 위치와 관계없이 화면 안에 표시 */
+    .navbar-top-links .dropdown {
+        position: static;
+    }
+
+    .navbar-top-links .dropdown-menu-end[data-bs-popper] {
+        top: 100%;
+        right: 15px;
+    }
+
+    .pagingBar {
+        grid-template-columns: 1fr;
+        justify-items: center;
+    }
+
+    .pagination .pageFar {
+        display: none;
+    }
+}
+
+/* ---- 별창 (div 레이어) ---- */
+.layerPopup .modal-dialog {
+    max-width: min(1280px, calc(100vw - 2rem));
+    margin-top: 1rem;
+    margin-bottom: 1rem;
+}
+
+/* 열고 닫는 애니메이션. 내용을 불러오는 동안(loading)에는 창을 감추고 배경만 표시한다 */
+.layerPopup.fade {
+    transition: opacity .2s ease-out;
+}
+
+.layerPopup.fade .modal-dialog {
+    opacity: 0;
+    transform: translateY(24px);
+    transition: opacity .2s ease-out, transform .2s ease-out;
+}
+
+.layerPopup.show:not(.loading) .modal-dialog {
+    opacity: 1;
+    transform: none;
+}
+
+/* 불러오는 데 오래 걸릴 때만 보이는 표시 */
+.layerPopup.loading::before {
+    content: "";
+    position: fixed;
+    top: calc(50% - 20px);
+    left: calc(50% - 20px);
+    width: 40px;
+    height: 40px;
+    border: 4px solid rgba(255, 255, 255, .4);
+    border-top-color: #fff;
+    border-radius: 50%;
+    opacity: 0;
+    animation: layerSpin .8s linear infinite, layerSpinShow .2s .4s forwards;
+}
+
+@keyframes layerSpin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes layerSpinShow {
+    to { opacity: 1; }
+}
+
+/* 별창 안에서 화면을 이동할 때 */
+.layerFrame {
+    transition: opacity .15s ease-out;
+}
+
+.layerPopup.moving .layerFrame {
+    opacity: 0;
+    transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .layerPopup.fade,
+    .layerPopup.fade .modal-dialog,
+    .layerFrame {
+        transition: none;
+    }
+}
+
+/* 높이는 내용에 맞추고(fn_fitLayer), 길면 화면 높이까지만 늘린다 */
+.layerPopup .modal-content {
+    max-height: calc(100vh - 2rem);
+    overflow: hidden;
+}
+
+.layerPopup .modal-header {
+    flex-shrink: 0;
+    padding: 10px 20px;
+}
+
+.layerFrame {
+    flex: 0 1 auto;
+    height: 200px;
+    min-height: 0;
+    width: 100%;
+    border: 0;
+}
+
+@media (max-width: 767.98px) {
+    .layerPopup .modal-dialog {
+        max-width: none;
+        margin: 0;
+    }
+
+    .layerPopup .modal-content {
+        height: 100%;
+        max-height: none;
+    }
+
+    .layerFrame {
+        flex: 1 1 0;
+    }
+}
+
+/* 별창 안에서는 메뉴와 화면 제목을 숨긴다. 제목은 별창 상단에 표시 */
+.inLayer .topbar,
+.inLayer .sidebar,
+.inLayer .page-header {
+    display: none;
+}
+
+.inLayer body {
+    background-color: var(--bs-body-bg);
+}
+
+.inLayer #page-wrapper {
+    margin: 0;
+    padding: 20px;
+    border-left: 0;
+    min-height: 0;
+}
+
+/* 읽기 화면의 제목 줄. 별창에서는 댓글까지 스크롤해도 위에 고정되도록 카드 밖에 둔다 */
+/* 감싼 div가 끝나도(결재 의견 등) 고정이 풀리지 않도록 #page-wrapper 전체를 기준으로 삼는다 */
+.inLayer #page-wrapper > div:has(> .readHeader) {
+    display: contents;
+}
+
+.card-header.readHeader {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 10px;
+    padding: .5rem 1rem;
+    background-color: var(--gw-soft);
+    border: 1px solid var(--bs-border-color-translucent);
+    border-radius: 6px 6px 0 0;
+}
+
+.inLayer .readHeader {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.readBody {
+    border-top: 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+
+/* 공휴일. 색은 공휴일마다 다르다(--day-color) */
+.dayColor {
+    color: color-mix(in srgb, var(--day-color) var(--gw-day), #fff);
+}
+
+/* ---- 공통 배치 ---- */
+/* 목록 위의 버튼 줄 */
+.pageToolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 5px;
+    margin-bottom: 10px;
+}
+
+/* 화면의 버튼 줄. 오른쪽 정렬이고 맨 끝은 닫기(취소). 왼쪽에 둘 버튼(좋아요 등)은 맨 앞에 두고 me-auto 추가 */
+.btnBar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+    margin-bottom: 15px;
+}
+
+/* 목록의 검색창. 범위 선택, 검색어, 버튼을 테두리 하나로 묶는다 */
+.searchBox {
+    display: flex;
+    align-items: center;
+    width: 360px;
+    max-width: 100%;
+    height: 36px;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--gw-line-strong);
+    border-radius: 6px;
+}
+
+.searchBox:focus-within {
+    border-color: var(--bs-link-color);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--gw-primary) 15%, transparent);
+}
+
+.searchBox select,
+.searchBox input,
+.searchBox button {
+    height: 100%;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    outline: 0;
+}
+
+.searchBox select {
+    padding: 0 6px 0 10px;
+    cursor: pointer;
+}
+
+/* 범위와 검색어 사이의 구분선 */
+.searchBox select + input {
+    background: linear-gradient(var(--gw-line), var(--gw-line)) left center / 1px 18px no-repeat;
+}
+
+.searchBox input {
+    flex: 1;
+    min-width: 0;
+    padding: 0 10px;
+}
+
+.searchBox button {
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    color: var(--gw-muted);
+}
+
+.searchBox button:hover,
+.searchBox button:focus-visible {
+    color: var(--bs-link-color);
+}
+
+/* 직원 이름 자동 완성 (groupware.js의 fn_userComplete) */
+.searchBox:has(> .userComplete) {
+    position: relative;
+}
+
+.userComplete {
+    position: absolute;
+    z-index: 100;
+    top: calc(100% + 4px);
+    right: 0;
+    min-width: 100%;
+    max-width: 90vw;
+    max-height: 240px;
+    margin: 0;
+    padding: 4px;
+    overflow-y: auto;
+    list-style: none;
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    border: 1px solid var(--gw-line-strong);
+    border-radius: 6px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+}
+
+.userComplete li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.userComplete li:hover {
+    background: var(--gw-soft);
+}
+
+.userComplete li[aria-selected=true] {
+    background: var(--gw-tint-strong);
+}
+
+.userComplete span {
+    color: var(--gw-muted);
+    font-size: 12px;
+}
+
+/* 검색 조건 */
+.searchBar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 10px;
+    margin-bottom: 1rem;
+}
+
+.searchBar .checkbox {
+    margin: 0;
+}
+
+.searchBar .input-group {
+    width: 280px;
+    max-width: 100%;
+}
+
+/* 버튼 줄의 오른쪽에 두는 검색. 삭제 같은 버튼은 그 왼쪽에 둔다 */
+.pageToolbar > .searchBar {
+    flex: 1 1 0;
+    justify-content: flex-end;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.pageToolbar > .searchBar .fieldLine {
+    justify-content: flex-end;
+}
+
+/* 목록의 등록 버튼. 오른쪽 아래에 원형으로 띄운다. 삭제, 승인 버튼에는 쓰지 않는다 */
+.btn.btnCreate {
+    position: fixed;
+    right: 24px;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    font-size: 0;       /* 글자는 화면 낭독기만 읽는다. 이름은 title로 보여준다 */
+    color: var(--gw-on-primary);
+    background: var(--gw-primary);
+    border: 0;
+    border-radius: 50%;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, .3);
+}
+
+.btn.btnCreate:hover,
+.btn.btnCreate:active {
+    color: var(--gw-on-primary);
+    background: var(--gw-primary-hover);
+}
+
+.btn.btnCreate:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--gw-primary) 40%, transparent);
+    outline-offset: 2px;
+}
+
+.btnCreate .icon {
+    width: 22px;
+    height: 22px;
+}
+
+/* 목록 끝을 가리지 않도록 */
+#page-wrapper:has(.btnCreate) {
+    padding-bottom: 96px;
+}
+
+@media (max-width: 767.98px) {
+    .searchBox {
+        width: 100%;
+    }
+
+    .btn.btnCreate {
+        right: 16px;
+        bottom: calc(16px + env(safe-area-inset-bottom));
+    }
+}
+
+/* 날짜, 시간처럼 짧은 입력 항목을 한 줄에 나열 */
+.fieldLine {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+
+.fieldLine .form-select {
+    width: auto;
+}
+
+.fieldLine .fieldDate {
+    width: 140px;
+}
+
+/* 목록 위의 상태 선택 */
+.filterBar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px 15px;
+    margin-bottom: 10px;
+}
+
+.filterBar label {
+    font-weight: 400;
+}
+
+/* 직원 사진 미리보기. 사진이 없으면 images/noPhoto.svg */
+.photoPreview {
+    width: 100px;
+    height: 120px;
+    border: 1px solid var(--gw-line);
+    border-radius: 4px;
+    object-fit: cover;
+}
+
+/* 메일 읽기의 보낸 사람, 받는 사람, 파일 */
+.mailInfo .list-group-item {
+    display: flex;
+    gap: 10px;
+}
+
+.mailInfo label {
+    flex: none;
+    width: 75px;
+}
+
+.mailInfo label + div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* 결재 처리 이력 */
+.historyTable th:nth-child(-n+3),
+.historyTable td:nth-child(-n+3) {
+    width: 1%;
+    padding-right: 15px;
+    padding-left: 15px;
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* 대시보드 */
+.dashSummary {
+    margin-top: 20px;
+}
+
+/* 한 줄은 12칸. 최근 게시물은 오른쪽에 카드 두 개(공지사항, 댓글)를 쌓을 수 있도록 두 줄을 차지한다 */
+.dashGrid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: 30px;
+}
+
+.dashGrid:not(:has(> :first-child .page-header, > :first-child .dashSummary)) {
+    padding-top: 20px;
+}
+
+.dashGrid > * {
+    grid-column: span 12;
+    min-width: 0;
+}
+
+.dashItem {
+    display: flex;
+}
+
+.dashItem > .card {
+    flex: 1;
+    min-width: 0;
+}
+
+@media (min-width: 1200px) {
+    .dashGrid > .dashItem {
+        grid-column: span 4;
+    }
+
+    .dashGrid > .dashNews {
+        grid-column: span 8;
+        grid-row: span 2;
+    }
+}
+
+.cardHeaderTool {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.modalSearch {
+    width: 200px;
+    margin-left: auto;
+    padding-left: 10px;
+}
+
+.modalSearch + .btn-close {
+    margin-left: 5px;
+}
+
+/* 사용자 선택창: 나란한 카드의 제목 높이를 맞춘다 */
+.modal-body .card > .card-header {
+    min-height: 40px;
+}
+
+.modal-body .card > .maxHeight400 {
+    min-height: 100px;
+}
+
+/* 등록된 결재선: 선택은 한 줄, 버튼은 아래에 나란히 */
+.pathTool {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.pathTool .btn {
+    flex: 1;
+}
+
+input[type="file"] {
+    max-width: 100%;
+}
+
+/* 본문(common/htmlBody.jspf). 높이는 fn_fitHtmlBody()에서 내용에 맞춘다 */
+.htmlBody {
+    display: block;
+    width: 100%;
+    height: 300px;
+    border: 0;
+}
+
+/* ---- chat / login ---- */
+.chat {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.chat li {
+    margin-bottom: 10px;
+    padding-bottom: 5px;
+    border-bottom: 1px dotted #999;
+}
+
+.chat li.left .chat-body {
+    margin-left: 45px;
+}
+
+.chat li.right .chat-body {
+    margin-right: 45px;
+}
+
+.chat li .chat-body p {
+    margin: 0;
+}
+
+.login-panel {
+    margin-top: 25%;
+}
+
+.loginBrand {
+    margin-bottom: 20px;
+    text-align: center;
+}
+
+.loginBrand h1 {
+    margin: 10px 0;
+    font-size: 24px;
+}
+
+.loginBrand .siteLogo {
+    max-width: 100%;
+    max-height: 80px;
+}
+
+/* ----------------------------------------------------------------------- 
+  add by 9
+ */
+ 
+ .msgAlert {
+  width: 18px; 
+  height:18px; 
+  background:#d9534f; 
+  color:white; 
+  border-radius: 50%; 
+  overflow: hidden; 
+  position: absolute; 
+  top: 3px; 
+  left: 25px; 
+  text-align:center;
+ }
+ 
+.table>thead>tr>th{
+	text-align:center;
+}
+/* 내용이 왼쪽 정렬인 목록은 헤더도 왼쪽으로. 숫자 열은 text-end */
+.table.leftHead>thead>tr>th{
+	text-align:left;
+}
+
+.height100 {
+	min-height:100%;
+}
+
+.maxHeight400 {
+	max-height: 400px;
+	overflow-y: auto;
+}
+
+.height200 {
+	height: 200px;
+	overflow-y: auto;
+}
+
+.notice {
+		color: red;
+		font-weight:bold;
+}
+
+.listTitle, .showField, .listHiddenField{
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	padding: var(--gw-list-pad) 5px 0px 5px;
+	min-height: var(--gw-list-height);
+}
+.listHead, .listHiddenField, .textCenter{
+	text-align:center;
+}
+
+/* 목록: 고정폭 칸(field*) + 남는 폭을 채우는 제목(listTitle) */
+.listHead, .listBody {
+	display: flex;
+	align-items: center;
+}
+.listBody.listTitle, .listBody.height200 {
+	display: block;
+}
+.listHiddenField {
+	flex: none;
+}
+.listTitle {
+	flex: 1 1 0;
+	min-width: 0;
+}
+.listHead{
+	border-top: 1px solid var(--gw-line-strong);
+	border-bottom: 1px solid var(--gw-line-strong);
+	width: 100%;
+}
+.listBody{
+	border-bottom: 1px solid var(--gw-line-strong);
+	width: 100%;
+}
+.showField{
+	display: none;
+}
+.field30{
+	display: inline-block;
+	width: 30px;
+	text-align: center;
+}
+.field60{
+	width: 60px;
+}
+.field80{
+	width: 80px;
+}
+.field100{
+	width: 100px;
+}
+
+.field130{
+	width: 130px;
+}
+.field240{
+	width: 240px;
+}
+/* 자료가 없는 목록 */
+.listBody.listEmpty {
+	display: flex;
+	justify-content: center;
+	min-height: 120px;
+	color: var(--gw-muted);
+	text-align: center;
+}
+
+@media screen and (max-width: 900px) {
+	.listHead,
+	.listHiddenField {
+		display: none;
+	}
+	.listBody {
+		flex-wrap: wrap;
+	}
+	.listTitle, .showField {
+		flex: 1 0 100%;
+	}
+	.showField {
+		display: block;
+		min-height: 0;
+		padding-bottom: 5px;
+	}
+	.emptyTitle {
+		display: none;
+	}
+}
+
+.photoOutline {
+	width:50px;
+	vertical-align: top; 
+}
+.img-circle{
+	display: inline-block;
+	width: 50px; 
+	height: 50px; 
+	border: 1px solid var(--gw-line); 
+	border-radius: 50%; 
+	overflow: hidden;
+	vertical-align: middle;
+	text-align: center;
+	padding-left: 3px;
+	padding-top: 2px;
+}
+
+.photoTitle{
+	width: auto;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	min-height: 35px;
+	padding-left: 15px;
+}
+
+.noPhoto{
+	margin-top: 8px;
+	font-size: 20pt; 
+	color: var(--bs-link-color);
+}
+
+_div {border:1px solid #cccccc}
+
+
+.guStyle {
+	margin-top: 10px;  
+	margin-left: 18px;
+}
+
+.guStyle2 {
+	margin-top: 10px; 
+}	
+
+.calendarDay{
+	display: inline-block;
+	float:left;
+    width: 98%;
+	text-align:left;
+	height: 25px;
+	overflow: hidden;
+	padding-left: 2px;
+}
+
+/* 모바일: 표의 마지막 열까지 보이도록 칸 여백을 줄인다 */
+@media (max-width: 575.98px) {
+	.table-responsive > .table > :not(caption) > * > * {
+		padding-left: 4px;
+		padding-right: 4px;
+	}
+}
+
+/* ---- 모든 화면에 떠 있는 메신저와 알림 (notify.js) ---- */
+/* 별창(1055)을 보면서도 쓸 수 있게 위에 둔다 */
+#msgPanel {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 1060;
+    display: flex;
+    flex-direction: column;
+    width: 400px;
+    height: min(640px, calc(100dvh - 80px));
+    overflow: hidden;
+    border: 1px solid var(--gw-line-strong);
+    border-radius: 8px;
+    background: var(--bs-body-bg);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, .3);
+}
+
+.msgPanelHead {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--gw-soft);
+    border-bottom: 1px solid var(--gw-line);
+}
+
+#msgPanel .msgFrame {
+    flex: 1;
+    height: auto;
+}
+
+#pushBox {
+    bottom: 70px;
+    z-index: 1090;
+}
+
+#pushState {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    z-index: 1095;
+    max-width: calc(100vw - 40px);
+    padding: 10px 20px;
+    transform: translateX(-50%);
+    border: 1px solid #d9940b;
+    border-radius: 6px;
+    background: var(--bs-body-bg);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
+}
+
+#msgLightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 60px 10px 10px;
+    background: rgba(0, 0, 0, .85);
+    color: #fff;
+}
+
+#msgLightbox > img {
+    max-width: 100%;
+    max-height: 100%;
+}
+
+.msgLightboxHead {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+}
+
+#msgLightbox .prev, #msgLightbox .next {
+    position: absolute;
+    top: 50%;
+    left: 10px;
+}
+
+#msgLightbox .next {
+    left: auto;
+    right: 10px;
+}
+
+@media (max-width: 767.98px) {
+    #msgPanel {
+        inset: 0;
+        width: auto;
+        height: auto;
+        border: 0;
+        border-radius: 0;
+    }
+}
+
+/* 값이 없으면 자리(간격)도 차지하지 않는다. 결재 목록의 입력항목 검색 */
+.fieldLine:empty {
+    display: none;
+}
+
+.schToolbar > .searchBar {
+    margin-bottom: 0;
+}
+
+/* 기안할 양식 선택 */
+.docTypeList {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 150px);
+    gap: 15px;
+}
+
+.docTypeList .card {
+    height: 200px;
+    margin: 0;
+    overflow: hidden;
+}
+
+.docTypeList .card-body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+@media (min-width: 768px) {
+    .fieldMax {
+        max-width: 300px;
+    }
+}
+
+/* ---- 모바일: 여백을 줄이고 검색 조건을 왼쪽부터 화면 폭에 맞춘다 ---- */
+@media (max-width: 767.98px) {
+    .page-header {
+        margin: 12px 0;
+        padding-bottom: 8px;
+        font-size: 22px;
+    }
+
+    .dashGrid:not(:has(> :first-child .page-header, > :first-child .dashSummary)) {
+        padding-top: 12px;
+    }
+
+    .dashSummary {
+        margin-top: 0;
+    }
+
+    /* 숫자 카드의 가로, 세로 간격을 같게 */
+    .row:has(> div > .summaryCard) {
+        --bs-gutter-x: 12px;
+    }
+
+    .row > div > .summaryCard {
+        margin-bottom: 12px;
+    }
+
+    /* 검색창만 있으면 버튼 옆에, 다른 조건도 있으면 한 줄을 모두 쓴다 */
+    .pageToolbar:has(> .searchBar),
+    .pageToolbar > .searchBar {
+        justify-content: flex-start;
+    }
+
+    .pageToolbar > .searchBar:has(> :not(.searchBox, [type=hidden])) {
+        flex-basis: 100%;
+    }
+
+    .searchBar > .searchBox:not(:only-child) {
+        flex: 1 1 200px;
+        width: auto;
+        min-width: 0;
+    }
+
+    .searchBox input {
+        min-width: 0;
+    }
+
+    .searchBar .input-group,
+    .schToolbar > .searchBar,
+    .searchBar > .fieldLine {
+        width: 100%;
+    }
+
+    .searchBar > .fieldLine > .form-control,
+    .searchBar > .fieldLine > .form-select {
+        flex: 1 1 100px;
+        min-width: 0;
+    }
+
+    .searchBar > .fieldLine > [type=date] {
+        flex-basis: 125px;
+    }
+
+    /* 탭은 한 줄로 두고 넘치면 옆으로 민다 */
+    .nav-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        white-space: nowrap;
+        --bs-nav-link-padding-x: 7px;
+    }
+
+    .docTypeList {
+        grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    }
+
+    /* 좁은 칸에서 글자가 한 자씩 세로로 쪼개지지 않게. 넘치는 표는 옆으로 민다 */
+    .table-responsive > .table th {
+        white-space: nowrap;
+    }
+
+    .table-responsive > .table td {
+        word-break: keep-all;
+    }
+
+    .table-responsive > .table td.text-break {
+        min-width: 200px;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .topbar .navbar-brand {
+        font-size: 16px;
+    }
+
+    .topbar .navbar-toggler {
+        padding: 4px 6px;
+        font-size: 16px;
+    }
+
+    .navbar-top-links > li > a {
+        padding: 15px 8px;
+    }
+
+    .navbar-top-links .dropdown-toggle::after {
+        display: none;
+    }
+}
+
+/* 안내(fn_alert)와 확인(fn_confirm, fn_prompt). groupware.js */
+#alertBox {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: max-content;
+    max-width: min(520px, calc(100vw - 32px));
+    transform: translateX(-50%);
+}
+
+.alertItem {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 12px 16px;
+    color: var(--bs-body-color);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--gw-line);
+    border-left: 4px solid var(--bs-primary);
+    border-radius: var(--bs-border-radius);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .2);
+}
+
+.alertItem .btn-close {
+    flex: none;
+    font-size: .75rem;
+    margin-top: 3px;
+}
+
+.askBox {
+    width: min(420px, calc(100vw - 32px));
+    padding: 20px;
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    border: 1px solid var(--gw-line);
+    border-radius: var(--bs-border-radius-lg);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
+}
+
+.askBox::backdrop {
+    background: rgba(0, 0, 0, .4);
+}
+
+.askBox p {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+@media print {
+    #alertBox {
+        display: none;
+    }
+}

@@ -1,0 +1,9 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 결재 상태 배지. sign이 필요 --%>
+<c:choose>
+	<c:when test="${sign.ssresult=='1'}"><span class="badge text-bg-success">${t['승인 완료']}</span></c:when>
+	<c:when test="${sign.ssresult=='2'}"><span class="badge text-bg-danger">${t['반려']}</span></c:when>
+	<c:when test="${sign.ssresult=='3'}"><span class="badge text-bg-success">${t['전결']}</span></c:when>
+	<c:when test="${sign.ssresult=='4'}"><span class="badge text-bg-light">${t['전결로 생략']}</span></c:when>
+	<c:otherwise><span class="badge text-bg-secondary">${t['결재 대기']}</span></c:otherwise>
+</c:choose>

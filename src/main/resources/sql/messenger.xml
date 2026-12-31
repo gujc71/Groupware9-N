@@ -1,0 +1,498 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.messenger.MessengerMapper">
+
+    <!-- =============================================================== 대화방 -->
+    <!-- 이름: 1:1은 상대의 이름 -->
+    <sql id="roomTitle">CASE MRTYPE WHEN '3' THEN '나와의 대화'
+                    WHEN '1' THEN (SELECT USERNM FROM MSG_MEMBER M2 INNER JOIN COM_USER C2 ON C2.USERNO=M2.USERNO
+                                    WHERE M2.MRNO=MR.MRNO AND M2.USERNO!=#{userno} LIMIT 1)
+                    ELSE MRTITLE END</sql>
+
+    <!-- 고정한 방, 최근에 대화한 방의 순서. mrno가 있으면 그 방만(숨긴 방 포함). keyword: 방 이름이나 참여자 -->
+    <select id="selectRoomList" resultType="gu.messenger.RoomVO" parameterType="map">
+        SELECT DS.*, CU.PHOTO, IF(CU.USERNO IS NULL OR (CU.DELETEFLAG='N' AND CU.USERSTATUS='A'), 'Y', 'N') ACTIVEYN
+          FROM (
+        SELECT MR.MRNO, MRTYPE, MR.USERNO, SRCTYPE, INVITEYN, NOTICENO, MMROLE, ALERTYN, PINYN, READNO
+             , <include refid="roomTitle"/> MRTITLE
+             , (SELECT USERNO FROM MSG_MEMBER WHERE MRNO=MR.MRNO AND MRTYPE='1' AND USERNO!=#{userno} LIMIT 1) OTHERNO
+             , CASE WHEN MSG.DELETEFLAG='Y' THEN '회수한 메시지입니다.' WHEN MSG.MMTYPE='F' THEN CONCAT('[파일] ', LEFT(MSG.MMCONTENTS, 40))
+                    WHEN MSG.MMTYPE='C' THEN CONCAT('[공유] ', LEFT(MSG.MMCONTENTS, 40)) ELSE LEFT(MSG.MMCONTENTS, 50) END LASTMSG
+             , DATE_FORMAT(IFNULL(MSG.INSERTDATE, MR.INSERTDATE), '%Y-%m-%d %H:%i') LASTDATE
+             , IFNULL(MSG.MMNO, 0) LASTNO
+             , (SELECT COUNT(*) FROM MSG_MESSAGE WHERE MRNO=MR.MRNO AND MMNO>GREATEST(MM.READNO, MM.JOINNO) AND USERNO!=#{userno} AND MMTYPE!='S') UNREAD
+             , (SELECT COUNT(*) FROM MSG_MENTION WHERE USERNO=#{userno} AND MRNO=MR.MRNO AND MMNO>MM.READNO) MENTION
+             , (SELECT COUNT(*) FROM MSG_MEMBER M3 INNER JOIN COM_USER C3 ON C3.USERNO=M3.USERNO AND C3.DELETEFLAG='N' AND C3.USERSTATUS='A' WHERE MRNO=MR.MRNO) MEMBERCNT
+             , IFNULL(MSG.INSERTDATE, MR.INSERTDATE) SORTDATE
+          FROM MSG_ROOM MR
+         INNER JOIN MSG_MEMBER MM ON MM.MRNO=MR.MRNO AND MM.USERNO=#{userno}
+          LEFT OUTER JOIN MSG_MESSAGE MSG ON MSG.MMNO=(SELECT MAX(MMNO) FROM MSG_MESSAGE WHERE MRNO=MR.MRNO AND MMNO>MM.JOINNO)
+        <where>
+            <choose>
+                <when test="mrno!=null">MR.MRNO=#{mrno}</when>
+                <otherwise>
+                    (MM.HIDENO IS NULL OR MSG.MMNO>MM.HIDENO)
+                    <if test="keyword!=null and keyword!=''">
+                        AND (MRTITLE LIKE CONCAT('%', #{keyword}, '%') OR EXISTS (SELECT 1 FROM MSG_MEMBER M4 INNER JOIN COM_USER C4 ON C4.USERNO=M4.USERNO
+                                                                                  WHERE M4.MRNO=MR.MRNO AND M4.USERNO!=#{userno} AND C4.USERNM LIKE CONCAT('%', #{keyword}, '%')))
+                    </if>
+                </otherwise>
+            </choose>
+        </where>
+          ) DS
+          LEFT OUTER JOIN COM_USER CU ON CU.USERNO=DS.OTHERNO
+         ORDER BY PINYN DESC, SORTDATE DESC, MRNO DESC
+         LIMIT #{offset}, #{limit}
+    </select>
+
+    <!-- 메뉴 배지: 알림을 끈 방은 세지 않는다 -->
+    <select id="selectUnreadCount" resultType="Integer" parameterType="String">
+        SELECT COUNT(*)
+          FROM MSG_MEMBER MM
+         INNER JOIN MSG_MESSAGE MSG ON MSG.MRNO=MM.MRNO AND MSG.MMNO>GREATEST(MM.READNO, MM.JOINNO) AND MSG.USERNO!=MM.USERNO AND MSG.MMTYPE!='S'
+         WHERE MM.USERNO=#{userno}
+           AND (ALERTYN='Y' OR EXISTS (SELECT 1 FROM MSG_MENTION WHERE USERNO=MM.USERNO AND MMNO=MSG.MMNO AND ALERTYN='M'))
+    </select>
+
+    <!-- 참여자. activeyn이 N이면 로그인할 수 없는 사람(퇴사 등) -->
+    <select id="selectRoomMember" resultType="gu.messenger.RoomMemberVO" parameterType="String">
+        SELECT CU.USERNO, USERNM, DEPTNM, CODENM USERPOSNM, PHOTO, READNO, JOINNO, MMROLE, ALERTYN
+             , IF(CU.DELETEFLAG='N' AND USERSTATUS='A', 'Y', 'N') ACTIVEYN
+          FROM MSG_MEMBER MM
+         INNER JOIN COM_USER CU ON CU.USERNO=MM.USERNO
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+          LEFT OUTER JOIN COM_CODE CC ON CC.CLASSNO=3 AND CC.CODECD=CU.USERPOS
+         WHERE MRNO=#{mrno}
+         ORDER BY MMROLE='M' DESC, USERNM, CU.USERNO
+    </select>
+
+    <!-- 두 사람의 기존 1:1 대화방 -->
+    <select id="selectDirectRoom" resultType="String" parameterType="gu.common.Field3VO">
+        SELECT MR.MRNO
+          FROM MSG_ROOM MR
+         INNER JOIN MSG_MEMBER M1 ON M1.MRNO=MR.MRNO AND M1.USERNO=#{field1}
+         INNER JOIN MSG_MEMBER M2 ON M2.MRNO=MR.MRNO AND M2.USERNO=#{field2}
+         WHERE MRTYPE='1'
+         ORDER BY MR.MRNO
+         LIMIT 1
+    </select>
+
+    <select id="selectSelfRoom" resultType="String" parameterType="String">
+        SELECT MRNO FROM MSG_ROOM WHERE MRTYPE='3' AND USERNO=#{userno} ORDER BY MRNO LIMIT 1
+    </select>
+
+    <!-- 같은 방을 동시에 두 번 만들지 않도록 사용자를 잠근다 -->
+    <select id="selectUserForUpdate" resultType="String" parameterType="list">
+        SELECT USERNO FROM COM_USER WHERE USERNO IN <foreach item="item" collection="list" open="(" separator="," close=")">#{item}</foreach> ORDER BY USERNO FOR UPDATE
+    </select>
+
+    <insert id="insertRoom" parameterType="gu.messenger.RoomVO" useGeneratedKeys="true" keyProperty="mrno">
+        INSERT INTO MSG_ROOM(MRTYPE, MRTITLE, USERNO, SRCTYPE, SRCNO, INSERTDATE)
+        VALUES (#{mrtype}, #{mrtitle}, #{userno}, #{srctype}, #{srcno}, NOW())
+    </insert>
+
+    <!-- field3: M이면 방장 -->
+    <insert id="insertRoomMember" parameterType="gu.common.Field3VO">
+        INSERT INTO MSG_MEMBER(MRNO, USERNO, READNO, MMROLE) VALUES (#{field1}, #{field2}, 0, IFNULL(#{field3}, 'N'))
+    </insert>
+
+    <!-- 초대: 초대하기 전의 대화는 볼 수 없다 -->
+    <insert id="insertRoomInvite" parameterType="gu.common.Field3VO">
+        INSERT IGNORE INTO MSG_MEMBER(MRNO, USERNO, READNO, JOINNO)
+        SELECT #{field1}, #{field2}, IFNULL(MAX(MMNO), 0), IFNULL(MAX(MMNO), 0) FROM MSG_MESSAGE WHERE MRNO=#{field1}
+    </insert>
+
+    <delete id="deleteRoomMember" parameterType="gu.common.Field3VO">
+        DELETE FROM MSG_MEMBER WHERE MRNO=#{field1} AND USERNO=#{field2}
+    </delete>
+
+    <!-- 초대와 나가기를 동시에 하지 않도록 대화방을 잠근다 -->
+    <select id="selectRoomForUpdate" parameterType="String" resultType="gu.messenger.RoomVO">
+        SELECT MRNO, MRTYPE, MRTITLE, USERNO, SRCTYPE, SRCNO, INVITEYN, NOTICENO FROM MSG_ROOM WHERE MRNO=#{mrno} FOR UPDATE
+    </select>
+
+    <update id="updateRoomTitle" parameterType="gu.common.Field3VO">
+        UPDATE MSG_ROOM SET MRTITLE=#{field2} WHERE MRNO=#{field1}
+    </update>
+
+    <update id="updateRoomInviteyn" parameterType="gu.common.Field3VO">
+        UPDATE MSG_ROOM SET INVITEYN=#{field2} WHERE MRNO=#{field1}
+    </update>
+
+    <update id="updateRoomNotice" parameterType="gu.common.Field3VO">
+        UPDATE MSG_ROOM SET NOTICENO=#{field2} WHERE MRNO=#{field1}
+    </update>
+
+    <!-- 방장은 한 명이다 -->
+    <update id="updateRoomManager" parameterType="gu.common.Field3VO">
+        UPDATE MSG_MEMBER SET MMROLE=IF(USERNO=#{field2}, 'M', 'N') WHERE MRNO=#{field1}
+    </update>
+
+    <!-- 방장이 나갔을 때 다음 방장: 먼저 들어온 사람 -->
+    <select id="selectNextManager" parameterType="String" resultType="String">
+        SELECT MM.USERNO
+          FROM MSG_MEMBER MM
+         INNER JOIN COM_USER CU ON CU.USERNO=MM.USERNO AND CU.DELETEFLAG='N' AND CU.USERSTATUS='A'
+         WHERE MRNO=#{mrno}
+         ORDER BY JOINNO, MM.USERNO
+         LIMIT 1
+    </select>
+
+    <update id="updateMemberAlert" parameterType="gu.common.Field3VO">
+        UPDATE MSG_MEMBER SET ALERTYN=#{field3} WHERE MRNO=#{field1} AND USERNO=#{field2}
+    </update>
+
+    <update id="updateMemberPin" parameterType="gu.common.Field3VO">
+        UPDATE MSG_MEMBER SET PINYN=#{field3} WHERE MRNO=#{field1} AND USERNO=#{field2}
+    </update>
+
+    <update id="updateMemberHide" parameterType="gu.common.Field3VO">
+        UPDATE MSG_MEMBER
+           SET HIDENO=(SELECT IFNULL(MAX(MMNO), 0) FROM MSG_MESSAGE WHERE MRNO=#{field1}), PINYN='N'
+         WHERE MRNO=#{field1} AND USERNO=#{field2}
+    </update>
+
+    <update id="updateMemberShow" parameterType="gu.common.Field3VO">
+        UPDATE MSG_MEMBER SET HIDENO=NULL WHERE MRNO=#{field1} AND USERNO=#{field2} AND HIDENO IS NOT NULL
+    </update>
+
+    <!-- 부서와 프로젝트의 방 -->
+    <select id="selectSourceRoom" parameterType="gu.common.Field3VO" resultType="String">
+        SELECT MRNO FROM MSG_ROOM WHERE SRCTYPE=#{field1} AND SRCNO=#{field2}
+    </select>
+
+    <select id="selectSourceRoomList" resultType="gu.messenger.RoomVO">
+        SELECT MRNO, SRCTYPE, SRCNO, MRTITLE FROM MSG_ROOM WHERE SRCTYPE IS NOT NULL
+    </select>
+
+    <!-- 부서 이름과 프로젝트 이름. 없어졌으면 NULL -->
+    <select id="selectSourceTitle" parameterType="gu.common.Field3VO" resultType="String">
+        <choose>
+            <when test="field1=='D'.toString()">SELECT DEPTNM FROM COM_DEPT WHERE DEPTNO=#{field2} AND DELETEFLAG='N'</when>
+            <otherwise>SELECT PRTITLE FROM PRJ_PROJECT WHERE PRNO=#{field2} AND DELETEFLAG='N'</otherwise>
+        </choose>
+    </select>
+
+    <select id="selectSourceMember" parameterType="gu.common.Field3VO" resultType="String">
+        SELECT CU.USERNO
+          FROM COM_USER CU
+         WHERE CU.DELETEFLAG='N' AND CU.USERSTATUS='A'
+        <choose>
+            <when test="field1=='D'.toString()">AND (CU.DEPTNO=#{field2} OR EXISTS (SELECT 1 FROM COM_USERDEPT WHERE USERNO=CU.USERNO AND DEPTNO=#{field2}))</when>
+            <otherwise>AND EXISTS (SELECT 1 FROM PRJ_MEMBER WHERE USERNO=CU.USERNO AND PRNO=#{field2})</otherwise>
+        </choose>
+         ORDER BY CU.USERNO
+    </select>
+
+    <!-- =============================================================== 메시지 -->
+    <!-- 회수한 메시지의 내용은 보내지 않는다 -->
+    <sql id="messageFields">
+        SELECT MSG.MMNO, MSG.MRNO, MSG.USERNO, CU.USERNM, CU.PHOTO, MSG.MMTYPE, MSG.DELETEFLAG
+             , IF(MSG.DELETEFLAG='Y', NULL, MSG.MMCONTENTS) MMCONTENTS, IF(MSG.DELETEFLAG='Y', NULL, MSG.REALNAME) REALNAME, MSG.FILESIZE
+             , DATE_FORMAT(MSG.INSERTDATE, '%Y-%m-%d %H:%i') INSERTDATE, DATE_FORMAT(MSG.EDITDATE, '%Y-%m-%d %H:%i') EDITDATE
+             , MSG.FWDFLAG, MSG.THUMBYN, MSG.CLIENTID, IF(MSG.DELETEFLAG='Y', NULL, MSG.MMURL) MMURL, MSG.REPLYNO
+             , IF(MSG.REPLYNO IS NULL, NULL, RU.USERNM) REPLYNM
+             , CASE WHEN MSG.REPLYNO IS NULL OR MSG.DELETEFLAG='Y' THEN NULL WHEN RM.MMNO IS NULL THEN '보관 기간이 지난 메시지입니다.' WHEN RM.DELETEFLAG='Y' THEN '회수한 메시지입니다.'
+                    WHEN RM.MMTYPE='F' THEN CONCAT('[파일] ', RM.MMCONTENTS) ELSE LEFT(RM.MMCONTENTS, 100) END REPLYTEXT
+    </sql>
+    <sql id="messageTables">
+          FROM MSG_MESSAGE MSG
+         INNER JOIN COM_USER CU ON CU.USERNO=MSG.USERNO
+          LEFT OUTER JOIN MSG_MESSAGE RM ON RM.MMNO=MSG.REPLYNO
+          LEFT OUTER JOIN COM_USER RU ON RU.USERNO=RM.USERNO
+    </sql>
+
+    <!-- from: 이 번호 다음부터, to: 이 번호 전까지. desc면 뒤에서부터 limit건을 조회한 뒤 번호순으로 반환한다 -->
+    <select id="selectMessageList" resultType="gu.messenger.MessageVO" parameterType="map">
+        SELECT * FROM (
+            <include refid="messageFields"/>
+             , IF(EXISTS (SELECT 1 FROM MSG_BOOKMARK WHERE USERNO=#{userno} AND MMNO=MSG.MMNO), 'Y', 'N') MARKYN
+            <include refid="messageTables"/>
+             WHERE MSG.MRNO=#{mrno} AND MSG.MMNO>(SELECT JOINNO FROM MSG_MEMBER WHERE MRNO=#{mrno} AND USERNO=#{userno})
+             <if test="from!=null">AND MSG.MMNO>#{from}</if>
+             <if test="to!=null">AND MSG.MMNO &lt; #{to}</if>
+             ORDER BY MSG.MMNO <if test="desc">DESC</if>
+             LIMIT #{limit}
+        ) DS
+         ORDER BY MMNO
+    </select>
+
+    <select id="selectMessageOne" resultType="gu.messenger.MessageVO" parameterType="Integer">
+        <include refid="messageFields"/>
+        <include refid="messageTables"/>
+         WHERE MSG.MMNO=#{mmno}
+    </select>
+
+    <!-- 볼 수 있는 메시지인지: 참여 중인 방에서 들어온 뒤의 메시지. 회수한 메시지는 제외 -->
+    <select id="selectMessageReadable" resultType="gu.messenger.MessageVO" parameterType="gu.common.Field3VO">
+        <include refid="messageFields"/>
+        <include refid="messageTables"/>
+         INNER JOIN MSG_MEMBER MM ON MM.MRNO=MSG.MRNO AND MM.USERNO=#{field2} AND MSG.MMNO>MM.JOINNO
+         WHERE MSG.MMNO=#{field1} AND MSG.DELETEFLAG='N' AND MSG.MMTYPE!='S'
+    </select>
+
+    <select id="selectMessageByClient" resultType="Integer" parameterType="gu.common.Field3VO">
+        SELECT MMNO FROM MSG_MESSAGE WHERE USERNO=#{field1} AND CLIENTID=#{field2}
+    </select>
+
+    <insert id="insertMessage" parameterType="gu.messenger.MessageVO" useGeneratedKeys="true" keyProperty="mmno">
+        INSERT INTO MSG_MESSAGE(MRNO, USERNO, MMCONTENTS, INSERTDATE, MMTYPE, REALNAME, FILESIZE, REPLYNO, FWDFLAG, CLIENTID, THUMBYN, LINKYN, MMURL)
+        VALUES (#{mrno}, #{userno}, #{mmcontents}, NOW(), IFNULL(#{mmtype}, 'T'), #{realname}, #{filesize}, #{replyno}, IFNULL(#{fwdflag}, 'N'), #{clientid}
+              , IFNULL(#{thumbyn}, 'N'), IF(IFNULL(#{mmtype}, 'T')='T' AND #{mmcontents} REGEXP 'https?://', 'Y', 'N'), #{mmurl})
+    </insert>
+
+    <insert id="insertMention" parameterType="map">
+        INSERT IGNORE INTO MSG_MENTION(USERNO, MMNO, MRNO) VALUES
+        <foreach item="item" collection="users" separator=",">(#{item}, #{mmno}, #{mrno})</foreach>
+    </insert>
+
+    <!-- 수정: 보낸 지 24시간이 지나지 않은 본인의 글. 고치기 전의 내용은 MSG_EDIT에 남긴다 -->
+    <insert id="insertEdit" parameterType="gu.messenger.MessageVO">
+        INSERT INTO MSG_EDIT(MMNO, MECONTENTS, INSERTDATE)
+        SELECT MMNO, MMCONTENTS, NOW() FROM MSG_MESSAGE
+         WHERE MMNO=#{mmno} AND USERNO=#{userno} AND DELETEFLAG='N' AND MMTYPE='T' AND INSERTDATE > DATE_SUB(NOW(), INTERVAL 24 HOUR)
+    </insert>
+
+    <update id="updateMessage" parameterType="gu.messenger.MessageVO">
+        UPDATE MSG_MESSAGE
+           SET MMCONTENTS=#{mmcontents}, EDITDATE=NOW(), LINKYN=IF(#{mmcontents} REGEXP 'https?://', 'Y', 'N')
+         WHERE MMNO=#{mmno} AND USERNO=#{userno} AND DELETEFLAG='N' AND MMTYPE='T' AND INSERTDATE > DATE_SUB(NOW(), INTERVAL 24 HOUR)
+    </update>
+
+    <!-- 회수: 보낸 지 24시간이 지나지 않은 본인의 메시지 -->
+    <update id="deleteMessage" parameterType="gu.common.Field3VO">
+        UPDATE MSG_MESSAGE
+           SET DELETEFLAG='Y', DELETEDATE=NOW()
+         WHERE MMNO=#{field1} AND USERNO=#{field2} AND DELETEFLAG='N' AND MMTYPE!='S' AND INSERTDATE > DATE_SUB(NOW(), INTERVAL 24 HOUR)
+    </update>
+
+    <!-- 회수한 메시지의 멘션, 반응, 책갈피, 공지 -->
+    <delete id="deleteMentionByMessage" parameterType="Integer">DELETE FROM MSG_MENTION WHERE MMNO=#{mmno}</delete>
+    <delete id="deleteReactionByMessage" parameterType="Integer">DELETE FROM MSG_REACTION WHERE MMNO=#{mmno}</delete>
+    <delete id="deleteBookmarkByMessage" parameterType="Integer">DELETE FROM MSG_BOOKMARK WHERE MMNO=#{mmno}</delete>
+    <update id="clearNoticeByMessage" parameterType="Integer">UPDATE MSG_ROOM SET NOTICENO=NULL WHERE NOTICENO=#{mmno}</update>
+
+    <!-- 읽음 처리. field3: 화면에 표시한 마지막 메시지 -->
+    <update id="updateReadno" parameterType="gu.common.Field3VO">
+        UPDATE MSG_MEMBER
+           SET READNO=LEAST(#{field3}, (SELECT IFNULL(MAX(MMNO),0) FROM MSG_MESSAGE WHERE MRNO=#{field1}))
+         WHERE MRNO=#{field1} AND USERNO=#{field2}
+           AND READNO &lt; LEAST(#{field3}, (SELECT IFNULL(MAX(MMNO),0) FROM MSG_MESSAGE WHERE MRNO=#{field1}))
+    </update>
+
+    <select id="selectReadno" parameterType="gu.common.Field3VO" resultType="Integer">
+        SELECT READNO FROM MSG_MEMBER WHERE MRNO=#{field1} AND USERNO=#{field2}
+    </select>
+
+    <!-- 반응. field1: 메시지, field2: 사용자, field3: 종류 -->
+    <select id="selectReactionList" parameterType="list" resultType="gu.common.Field3VO">
+        SELECT MMNO FIELD1, USERNO FIELD2, EMOJI FIELD3
+          FROM MSG_REACTION
+         WHERE MMNO IN <foreach item="item" collection="list" open="(" separator="," close=")">#{item}</foreach>
+         ORDER BY MMNO, EMOJI, USERNO
+    </select>
+    <insert id="insertReaction" parameterType="gu.common.Field3VO">
+        INSERT IGNORE INTO MSG_REACTION(MMNO, USERNO, EMOJI) VALUES (#{field1}, #{field2}, #{field3})
+    </insert>
+    <delete id="deleteReaction" parameterType="gu.common.Field3VO">
+        DELETE FROM MSG_REACTION WHERE MMNO=#{field1} AND USERNO=#{field2} AND EMOJI=#{field3}
+    </delete>
+
+    <!-- 책갈피. field1: 메시지, field2: 사용자 -->
+    <insert id="insertBookmark" parameterType="gu.common.Field3VO">
+        INSERT IGNORE INTO MSG_BOOKMARK(MMNO, USERNO, INSERTDATE) VALUES (#{field1}, #{field2}, NOW())
+    </insert>
+    <delete id="deleteBookmark" parameterType="gu.common.Field3VO">
+        DELETE FROM MSG_BOOKMARK WHERE MMNO=#{field1} AND USERNO=#{field2}
+    </delete>
+
+    <!-- 검색, 파일 모아보기, 책갈피: 참여 중인 방에서 볼 수 있는 메시지. before보다 오래된 것부터 31건(31번째가 있으면 더 있다) -->
+    <select id="selectMessageSearch" resultType="gu.messenger.MessageVO" parameterType="gu.messenger.MessageSearchVO">
+        <include refid="messageFields"/>
+             , <include refid="roomTitle"/> MRTITLE
+        <include refid="messageTables"/>
+         INNER JOIN MSG_MEMBER MM ON MM.MRNO=MSG.MRNO AND MM.USERNO=#{userno} AND MSG.MMNO>MM.JOINNO
+         INNER JOIN MSG_ROOM MR ON MR.MRNO=MSG.MRNO
+        <if test="kind=='M'.toString()">INNER JOIN MSG_BOOKMARK MB ON MB.MMNO=MSG.MMNO AND MB.USERNO=#{userno}</if>
+         WHERE MSG.DELETEFLAG='N' AND MSG.MMTYPE!='S'
+        <if test="keyword!=null and keyword!=''">AND MSG.MMCONTENTS LIKE CONCAT('%', #{keyword}, '%')</if>
+        <if test="mrno!=null and mrno!=''">AND MSG.MRNO=#{mrno}</if>
+        <if test="sender!=null and sender!=''">AND CU.USERNM LIKE CONCAT('%', #{sender}, '%')</if>
+        <if test="fromdate!=null and fromdate!=''">AND MSG.INSERTDATE >= #{fromdate}</if>
+        <if test="todate!=null and todate!=''">AND MSG.INSERTDATE &lt; DATE_ADD(#{todate}, INTERVAL 1 DAY)</if>
+        <if test="kind=='I'.toString()">AND MSG.MMTYPE='F' AND MSG.MMCONTENTS REGEXP '\\.(png|jpe?g|gif|webp|bmp)$'</if>
+        <if test="kind=='F'.toString()">AND MSG.MMTYPE='F' AND MSG.MMCONTENTS NOT REGEXP '\\.(png|jpe?g|gif|webp|bmp)$'</if>
+        <if test="kind=='L'.toString()">AND MSG.LINKYN='Y'</if>
+        <if test="before!=null">AND MSG.MMNO &lt; #{before}</if>
+         ORDER BY MSG.MMNO DESC
+         LIMIT 31
+    </select>
+
+    <!-- =============================================================== 예약 발송 -->
+    <insert id="insertReserveMessage" parameterType="gu.messenger.ReserveMessageVO" useGeneratedKeys="true" keyProperty="rvno">
+        INSERT INTO MSG_RESERVE(MRNO, USERNO, RVCONTENTS, SENDDATE) VALUES (#{mrno}, #{userno}, #{rvcontents}, #{senddate})
+    </insert>
+    <update id="updateReserveMessage" parameterType="gu.messenger.ReserveMessageVO">
+        UPDATE MSG_RESERVE SET RVCONTENTS=#{rvcontents}, SENDDATE=#{senddate}, RVSTATUS='W', RVERROR=NULL
+         WHERE RVNO=#{rvno} AND USERNO=#{userno} AND RVSTATUS IN ('W', 'F')
+    </update>
+    <delete id="deleteReserveMessage" parameterType="gu.messenger.ReserveMessageVO">
+        DELETE FROM MSG_RESERVE WHERE RVNO=#{rvno} AND USERNO=#{userno} AND RVSTATUS IN ('W', 'F')
+    </delete>
+    <select id="selectReserveCount" parameterType="String" resultType="Integer">
+        SELECT COUNT(*) FROM MSG_RESERVE WHERE USERNO=#{userno}
+    </select>
+    <select id="selectReserveMessageList" parameterType="String" resultType="gu.messenger.ReserveMessageVO">
+        SELECT RVNO, MR.MRNO, RV.USERNO, RVCONTENTS, DATE_FORMAT(SENDDATE, '%Y-%m-%dT%H:%i') SENDDATE, RVSTATUS, RVERROR
+             , <include refid="roomTitle"/> MRTITLE
+          FROM MSG_RESERVE RV
+         INNER JOIN MSG_ROOM MR ON MR.MRNO=RV.MRNO
+         WHERE RV.USERNO=#{userno}
+         ORDER BY SENDDATE, RVNO
+    </select>
+    <!-- 보내는 중에 서버가 멈춘 것은 10분 뒤에 다시 보낸다 -->
+    <sql id="reserveDue">SENDDATE &lt;= NOW() AND (RVSTATUS='W' OR (RVSTATUS='P' AND TRYDATE &lt; DATE_SUB(NOW(), INTERVAL 10 MINUTE)))</sql>
+    <select id="selectReserveDue" resultType="gu.messenger.ReserveMessageVO">
+        SELECT RVNO, MRNO, USERNO, RVCONTENTS FROM MSG_RESERVE WHERE <include refid="reserveDue"/> ORDER BY SENDDATE, RVNO LIMIT 200
+    </select>
+    <!-- 서버가 여러 대여도 한 번만 보내도록 먼저 바꾼 쪽이 보낸다 -->
+    <update id="updateReserveStart" parameterType="Integer">
+        UPDATE MSG_RESERVE SET RVSTATUS='P', TRYDATE=NOW() WHERE RVNO=#{rvno} AND <include refid="reserveDue"/>
+    </update>
+    <update id="updateReserveFail" parameterType="gu.common.Field3VO">
+        UPDATE MSG_RESERVE SET RVSTATUS='F', RVERROR=#{field2} WHERE RVNO=#{field1}
+    </update>
+    <delete id="deleteReserveDone" parameterType="Integer">DELETE FROM MSG_RESERVE WHERE RVNO=#{rvno}</delete>
+
+    <!-- =============================================================== 상태 -->
+    <!-- 지금 시간이 정해진 일정에 있는 사람(작성자와 수락한 참석자). ScheduleSvc.setMinutes와 같은 규칙 -->
+    <select id="selectMeetingUser" resultType="String">
+        SELECT DISTINCT USERNO
+          FROM (SELECT SS.SSNO, SS.USERNO OWNERNO
+                  FROM SCH_DETAIL SD
+                 INNER JOIN SCH_SCHEDULE SS ON SS.SSNO=SD.SSNO AND SS.DELETEFLAG='N'
+                 WHERE SDDATE=CURDATE() AND SSALLDAY!='Y'
+                   AND IF(SSREPEATTYPE!='1' OR SSSTARTDATE=DATE_FORMAT(CURDATE(), '%Y-%m-%d'), CONCAT(LPAD(SSSTARTHOUR, 2, '0'), LPAD(SSSTARTMINUTE, 2, '0')), '0000') &lt;= DATE_FORMAT(NOW(), '%H%i')
+                   AND IF(SSREPEATTYPE!='1' OR SSENDDATE=DATE_FORMAT(CURDATE(), '%Y-%m-%d'), CONCAT(LPAD(SSENDHOUR, 2, '0'), LPAD(SSENDMINUTE, 2, '0')), '2400') > DATE_FORMAT(NOW(), '%H%i')
+               ) DS
+         INNER JOIN (SELECT USERNO, SSNO FROM SCH_SCHEDULE UNION ALL SELECT USERNO, SSNO FROM SCH_ATTENDEE WHERE SASTATUS='1') US ON US.SSNO=DS.SSNO
+    </select>
+
+    <!-- 서버가 여러 대일 때(CLUSTER=Y) -->
+    <insert id="insertPushQueue" parameterType="gu.common.Field3VO">
+        INSERT INTO COM_PUSHQUEUE(NODEID, USERNOS, PQBODY, INSERTDATE) VALUES (#{field1}, #{field2}, #{field3}, NOW())
+    </insert>
+    <select id="selectPushQueue" parameterType="String" resultType="gu.common.Field3VO">
+        SELECT PQNO FIELD1, USERNOS FIELD2, PQBODY FIELD3 FROM COM_PUSHQUEUE
+         WHERE INSERTDATE > DATE_SUB(NOW(), INTERVAL 20 SECOND) AND NODEID!=#{nodeid}
+         ORDER BY PQNO
+    </select>
+    <delete id="deletePushQueue">DELETE FROM COM_PUSHQUEUE WHERE INSERTDATE &lt; DATE_SUB(NOW(), INTERVAL 5 MINUTE)</delete>
+    <insert id="saveOnline" parameterType="map">
+        INSERT INTO COM_ONLINE(NODEID, USERNO, ONSTATE, LASTDATE) VALUES
+        <foreach item="item" index="key" collection="users" separator=",">(#{nodeid}, #{key}, #{item}, NOW())</foreach>
+        ON DUPLICATE KEY UPDATE ONSTATE=VALUES(ONSTATE), LASTDATE=VALUES(LASTDATE)
+    </insert>
+    <delete id="deleteOnline">DELETE FROM COM_ONLINE WHERE LASTDATE &lt; DATE_SUB(NOW(), INTERVAL 1 MINUTE)</delete>
+    <select id="selectOnline" parameterType="String" resultType="gu.common.Field3VO">
+        SELECT USERNO FIELD1, MIN(ONSTATE) FIELD2 FROM COM_ONLINE
+         WHERE NODEID!=#{nodeid} AND LASTDATE >= DATE_SUB(NOW(), INTERVAL 1 MINUTE) GROUP BY USERNO
+    </select>
+
+    <!-- =============================================================== 푸시 -->
+    <insert id="savePushSub" parameterType="gu.messenger.PushSubVO">
+        INSERT INTO COM_PUSHSUB(PSHASH, USERNO, PSURL, PSKEY, PSAUTH, INSERTDATE) VALUES (#{pshash}, #{userno}, #{psurl}, #{pskey}, #{psauth}, NOW())
+        ON DUPLICATE KEY UPDATE USERNO=VALUES(USERNO), PSURL=VALUES(PSURL), PSKEY=VALUES(PSKEY), PSAUTH=VALUES(PSAUTH), INSERTDATE=NOW()
+    </insert>
+    <delete id="deletePushSub" parameterType="String">DELETE FROM COM_PUSHSUB WHERE PSHASH=#{pshash}</delete>
+    <delete id="deletePushSubMine" parameterType="gu.common.Field3VO">DELETE FROM COM_PUSHSUB WHERE PSHASH=#{field1} AND USERNO=#{field2}</delete>
+    <!-- 한 사람이 등록할 수 있는 기기는 10개까지 -->
+    <delete id="deletePushSubOld" parameterType="String">
+        DELETE FROM COM_PUSHSUB WHERE USERNO=#{userno}
+           AND PSHASH NOT IN (SELECT PSHASH FROM (SELECT PSHASH FROM COM_PUSHSUB WHERE USERNO=#{userno} ORDER BY INSERTDATE DESC LIMIT 10) DS)
+    </delete>
+    <select id="selectPushSub" parameterType="list" resultType="gu.messenger.PushSubVO">
+        SELECT PSHASH, PS.USERNO, PSURL, PSKEY, PSAUTH
+          FROM COM_PUSHSUB PS
+         INNER JOIN COM_USER CU ON CU.USERNO=PS.USERNO AND CU.DELETEFLAG='N' AND CU.USERSTATUS='A'
+         WHERE PS.USERNO IN <foreach item="item" collection="list" open="(" separator="," close=")">#{item}</foreach>
+    </select>
+    <insert id="insertConfigOnce" parameterType="gu.common.Field3VO">
+        INSERT IGNORE INTO COM_CONFIG(CFKEY, CFVALUE) VALUES (#{field1}, #{field2})
+    </insert>
+    <select id="selectConfigOne" parameterType="String" resultType="String">SELECT CFVALUE FROM COM_CONFIG WHERE CFKEY=#{key}</select>
+
+    <!-- =============================================================== 보관 기간 -->
+    <!-- days일이 지난 메시지 -->
+    <select id="selectExpiredMessage" parameterType="Integer" resultType="gu.messenger.MessageVO">
+        SELECT MMNO, REALNAME FROM MSG_MESSAGE WHERE INSERTDATE &lt; DATE_SUB(NOW(), INTERVAL #{days} DAY) ORDER BY INSERTDATE LIMIT 500
+    </select>
+    <delete id="deleteExpiredMessage" parameterType="map">
+        DELETE FROM ${table} WHERE MMNO IN <foreach item="item" collection="list" open="(" separator="," close=")">#{item}</foreach>
+    </delete>
+    <update id="clearExpiredNotice" parameterType="list">
+        UPDATE MSG_ROOM SET NOTICENO=NULL WHERE NOTICENO IN <foreach item="item" collection="list" open="(" separator="," close=")">#{item}</foreach>
+    </update>
+    <!-- 회수하고 days일이 지난 메시지의 내용 -->
+    <select id="selectRecalledMessage" parameterType="Integer" resultType="gu.messenger.MessageVO">
+        SELECT MMNO, REALNAME FROM MSG_MESSAGE
+         WHERE DELETEFLAG='Y' AND PURGEYN='N' AND DELETEDATE &lt; DATE_SUB(NOW(), INTERVAL #{days} DAY) ORDER BY MMNO LIMIT 500
+    </select>
+    <update id="purgeMessage" parameterType="list">
+        UPDATE MSG_MESSAGE SET MMCONTENTS='', REALNAME=NULL, MMURL=NULL, PURGEYN='Y'
+         WHERE MMNO IN <foreach item="item" collection="list" open="(" separator="," close=")">#{item}</foreach>
+    </update>
+    <!-- 전달한 메시지는 파일을 함께 쓰므로 아무도 쓰지 않을 때만 지운다 -->
+    <select id="selectFileUse" parameterType="String" resultType="Integer">SELECT COUNT(*) FROM MSG_MESSAGE WHERE REALNAME=#{realname}</select>
+
+    <!-- =============================================================== 열람 신청 -->
+    <insert id="insertAuditRequest" parameterType="gu.messenger.AuditRequestVO" useGeneratedKeys="true" keyProperty="rqno">
+        INSERT INTO MSG_AUDITREQ(USERNO, TARGETNO, FROMDATE, TODATE, RQKEYWORD, RQREASON, INSERTDATE)
+        VALUES (#{userno}, #{targetno}, #{fromdate}, #{todate}, #{rqkeyword}, #{rqreason}, NOW())
+    </insert>
+    <sql id="auditRequest">
+        SELECT RQNO, RQ.USERNO, CU.USERNM, TARGETNO, TU.USERNM TARGETNM, DATE_FORMAT(FROMDATE, '%Y-%m-%d') FROMDATE, DATE_FORMAT(TODATE, '%Y-%m-%d') TODATE
+             , RQKEYWORD, RQREASON, AU.USERNM APPROVERNM, DATE_FORMAT(APPROVEDATE, '%Y-%m-%d %H:%i') APPROVEDATE, DATE_FORMAT(RQ.INSERTDATE, '%Y-%m-%d %H:%i') INSERTDATE
+             , IF(RQSTATUS='A' AND APPROVEDATE &lt; DATE_SUB(NOW(), INTERVAL 7 DAY), 'E', RQSTATUS) RQSTATUS
+          FROM MSG_AUDITREQ RQ
+         INNER JOIN COM_USER CU ON CU.USERNO=RQ.USERNO
+         INNER JOIN COM_USER TU ON TU.USERNO=RQ.TARGETNO
+          LEFT OUTER JOIN COM_USER AU ON AU.USERNO=RQ.APPROVERNO
+    </sql>
+    <select id="selectAuditRequestList" resultType="gu.messenger.AuditRequestVO">
+        <include refid="auditRequest"/>
+         ORDER BY RQNO DESC LIMIT 100
+    </select>
+    <select id="selectAuditRequestOne" parameterType="Integer" resultType="gu.messenger.AuditRequestVO">
+        <include refid="auditRequest"/>
+         WHERE RQNO=#{rqno}
+    </select>
+    <update id="updateAuditRequest" parameterType="gu.common.Field3VO">
+        UPDATE MSG_AUDITREQ SET RQSTATUS=#{field3}, APPROVERNO=#{field2}, APPROVEDATE=NOW()
+         WHERE RQNO=#{field1} AND RQSTATUS='W' AND USERNO!=#{field2} AND TARGETNO!=#{field2}
+    </update>
+
+    <sql id="auditMessage">
+          FROM MSG_MESSAGE MSG
+         INNER JOIN MSG_ROOM MR ON MR.MRNO=MSG.MRNO
+         INNER JOIN COM_USER CU ON CU.USERNO=MSG.USERNO
+         WHERE MSG.USERNO=#{targetno} AND MSG.INSERTDATE >= #{fromdate} AND MSG.INSERTDATE &lt; DATE_ADD(#{todate}, INTERVAL 1 DAY) AND MSG.MMTYPE!='S'
+        <if test="rqkeyword!=null and rqkeyword!=''">
+           AND (MSG.MMCONTENTS LIKE CONCAT('%', #{rqkeyword}, '%') OR EXISTS (SELECT 1 FROM MSG_EDIT WHERE MMNO=MSG.MMNO AND MECONTENTS LIKE CONCAT('%', #{rqkeyword}, '%')))
+        </if>
+    </sql>
+    <select id="selectAuditMessageCount" parameterType="gu.messenger.AuditRequestVO" resultType="Integer">
+        SELECT COUNT(*) <include refid="auditMessage"/>
+    </select>
+    <!-- 회수한 메시지와 고치기 전의 내용도 포함한다 -->
+    <select id="selectAuditMessageList" parameterType="gu.messenger.AuditRequestVO" resultType="gu.messenger.MessageVO">
+        SELECT MSG.MMNO, MSG.MRNO, CU.USERNM, MMTYPE, MSG.DELETEFLAG, PURGEYN, DATE_FORMAT(MSG.INSERTDATE, '%Y-%m-%d %H:%i:%s') INSERTDATE
+             , CASE MMTYPE WHEN 'F' THEN CONCAT('[파일] ', MMCONTENTS) WHEN 'C' THEN CONCAT('[공유] ', MMCONTENTS) ELSE MMCONTENTS END MMCONTENTS
+             , IF(MRTYPE='2', MRTITLE, (SELECT GROUP_CONCAT(USERNM ORDER BY USERNM SEPARATOR ', ') FROM MSG_MEMBER M2 INNER JOIN COM_USER C2 ON C2.USERNO=M2.USERNO WHERE M2.MRNO=MR.MRNO)) MRTITLE
+             , (SELECT GROUP_CONCAT(CONCAT(DATE_FORMAT(INSERTDATE, '%m-%d %H:%i'), ' ', MECONTENTS) ORDER BY MENO SEPARATOR '\n') FROM MSG_EDIT WHERE MMNO=MSG.MMNO) OLDCONTENTS
+        <include refid="auditMessage"/>
+         ORDER BY MSG.MMNO
+         LIMIT #{offset}, #{limit}
+    </select>
+</mapper>

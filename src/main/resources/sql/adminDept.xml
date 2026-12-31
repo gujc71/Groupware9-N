@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.admin.organ.DeptMapper">
+    <!-- 상위 부서가 삭제된 부서는 최상위에 표시 -->
+    <select id="selectDeptList" resultType="gu.common.TreeVO" >
+        SELECT DEPTNO 'KEY', DEPTNM TITLE
+             , IF(PARENTNO IN (SELECT DEPTNO FROM COM_DEPT WHERE DELETEFLAG='N'), PARENTNO, NULL) PARENT
+          FROM COM_DEPT
+         WHERE DELETEFLAG='N' 
+         ORDER BY SORTNO, DEPTNO
+    </select>
+
+    <!-- 사용 중인 부서만: 사용자 선택 팝업용 -->
+    <select id="selectUsedDeptList" resultType="gu.common.TreeVO" >
+        SELECT DEPTNO 'KEY', DEPTNM TITLE
+             , IF(PARENTNO IN (SELECT DEPTNO FROM COM_DEPT WHERE DELETEFLAG='N'), PARENTNO, NULL) PARENT
+          FROM COM_DEPT
+         WHERE DELETEFLAG='N' AND USEFLAG='Y'
+         ORDER BY SORTNO, DEPTNO
+    </select>
+
+    <select id="selectDeptcdCount" parameterType="gu.admin.organ.DepartmentVO" resultType="Integer">
+        SELECT COUNT(*)
+          FROM COM_DEPT
+         WHERE DELETEFLAG='N' AND DEPTCD=#{deptcd}
+         <if test="deptno!=null">
+             AND DEPTNO!=#{deptno}
+         </if>
+    </select>
+
+    <select id="selectDeptChildCount" parameterType="String" resultType="Integer">
+        SELECT COUNT(*)
+          FROM COM_DEPT
+         WHERE DELETEFLAG='N' AND PARENTNO=#{deptno}
+    </select>
+
+    <select id="selectDeptUserCount" parameterType="String" resultType="Integer">
+        SELECT COUNT(*)
+          FROM COM_USER
+         WHERE DELETEFLAG='N' AND DEPTNO=#{deptno}
+    </select>
+    
+    <insert id="insertDepartment" parameterType="gu.admin.organ.DepartmentVO" useGeneratedKeys="true" keyProperty="deptno">
+        INSERT INTO COM_DEPT(DEPTNM, PARENTNO, DEPTCD, MANAGERNO, SORTNO, USEFLAG, DELETEFLAG)
+        VALUES (#{deptnm}, #{parentno}, #{deptcd}, #{managerno}, #{sortno}, #{useflag}, 'N')
+    </insert>
+    
+    <update id="updateDepartment" parameterType="gu.admin.organ.DepartmentVO">
+        UPDATE COM_DEPT
+           SET DEPTNM=#{deptnm}, DEPTCD=#{deptcd}, MANAGERNO=#{managerno}, SORTNO=#{sortno}, USEFLAG=#{useflag}
+         WHERE DEPTNO=#{deptno}
+    </update> 
+        
+    <select id="selectDepartmentOne" parameterType="String" resultType="gu.admin.organ.DepartmentVO">
+        SELECT DEPTNO, DEPTNM, DEPTCD, MANAGERNO, SORTNO, USEFLAG
+          FROM COM_DEPT
+         WHERE DELETEFLAG='N' AND DEPTNO=#{deptno} 
+    </select> 
+
+    <delete id="deleteDepartment" parameterType="String">
+        UPDATE COM_DEPT
+           SET DELETEFLAG='Y'
+         WHERE DEPTNO=#{deptno}
+    </delete> 
+
+</mapper>
+

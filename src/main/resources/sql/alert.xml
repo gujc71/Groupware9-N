@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.etc.AlertMapper">
+
+    <insert id="insertAlert" parameterType="gu.etc.AlertVO">
+        INSERT INTO COM_ALERT(USERNO, ALTYPE, ALTITLE, ALURL, FROMNO, INSERTDATE)
+        VALUES (#{userno}, #{altype}, #{altitle}, #{alurl}, #{fromno}, NOW())
+    </insert>
+
+    <select id="selectCommonAlertCount" parameterType="String" resultType="Integer">
+        SELECT COUNT(*) FROM COM_ALERT WHERE USERNO=#{userno} AND READDATE IS NULL
+    </select>
+
+    <select id="selectCommonAlertList" parameterType="String" resultType="gu.etc.AlertVO">
+        SELECT ALNO, ALTYPE, ALTITLE, ALURL, DATE_FORMAT(INSERTDATE,'%Y-%m-%d %H:%i') INSERTDATE
+             , (SELECT USERNM FROM COM_USER WHERE USERNO=CA.FROMNO) FROMNM
+          FROM COM_ALERT CA
+         WHERE USERNO=#{userno} AND READDATE IS NULL
+         ORDER BY ALNO DESC
+         LIMIT 100
+    </select>
+
+    <select id="selectAlertUrl" parameterType="gu.common.Field3VO" resultType="String">
+        SELECT ALURL FROM COM_ALERT WHERE ALNO=#{field1} AND USERNO=#{field2}
+    </select>
+
+    <update id="updateAlertRead" parameterType="gu.common.Field3VO">
+        UPDATE COM_ALERT SET READDATE=NOW() WHERE ALNO=#{field1} AND USERNO=#{field2} AND READDATE IS NULL
+    </update>
+
+    <update id="updateAlertReadAll" parameterType="String">
+        UPDATE COM_ALERT SET READDATE=NOW() WHERE USERNO=#{userno} AND READDATE IS NULL
+    </update>
+
+    <!-- 감사 기록 -->
+    <insert id="insertAudit" parameterType="gu.etc.AuditVO">
+        INSERT INTO COM_AUDIT(USERNO, USERNM, AUTYPE, AUCONTENTS, AUIP, INSERTDATE)
+        VALUES (#{userno}, #{usernm}, #{autype}, #{aucontents}, #{auip}, NOW())
+    </insert>
+
+    <sql id="includeAudit">
+         WHERE INSERTDATE >= #{fromdate} AND INSERTDATE &lt; DATE_ADD(#{todate}, INTERVAL 1 DAY)
+         <if test="searchExt1!=null and searchExt1!=''">
+             AND AUTYPE=#{searchExt1}
+         </if>
+         <if test="searchKeyword!=null and searchKeyword!=''">
+             AND (USERNM LIKE CONCAT('%', #{searchKeyword}, '%') OR AUCONTENTS LIKE CONCAT('%', #{searchKeyword}, '%') OR AUIP=#{searchKeyword})
+         </if>
+    </sql>
+
+    <select id="selectAuditCount" parameterType="gu.etc.AuditSearchVO" resultType="Integer">
+        SELECT COUNT(*) FROM COM_AUDIT <include refid="includeAudit"/>
+    </select>
+
+    <select id="selectAuditList" parameterType="gu.etc.AuditSearchVO" resultType="gu.etc.AuditVO">
+        SELECT AUNO, USERNO, USERNM, AUTYPE, AUCONTENTS, AUIP, DATE_FORMAT(INSERTDATE,'%Y-%m-%d %H:%i:%s') INSERTDATE
+          FROM COM_AUDIT <include refid="includeAudit"/>
+         ORDER BY AUNO DESC
+         <include refid="gu.common.CommonMapper.paging"/>
+    </select>
+</mapper>

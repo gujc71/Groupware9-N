@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.common.CommonMapper">
+
+    <!-- 목록의 페이지. PageVO.pageCalculate로 계산한 값. rowStart가 없으면 전체를 조회한다. -->
+    <sql id="paging">
+        <if test="rowStart != null">
+            LIMIT ${rowStart-1}, ${displayRowCount}
+        </if>
+    </sql>
+
+    <!-- 사용자의 부서(겸직 포함). userno가 필요 -->
+    <sql id="myDepts">(SELECT DEPTNO FROM COM_USER WHERE USERNO=#{userno} UNION SELECT DEPTNO FROM COM_USERDEPT WHERE USERNO=#{userno})</sql>
+</mapper>

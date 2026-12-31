@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<!-- 데모 계정: USERID가 demo_emp_로 시작, 데모 부서: DEPTCD가 DEMO-로 시작, 데모 게시판과 자원: DEMOFLAG='Y', 데모 메일: MESSAGEID가 <demo-로 시작 -->
+<mapper namespace="gu.admin.demo.DemoMapper">
+
+    <sql id="demoUsers">(SELECT USERNO FROM COM_USER WHERE USERID LIKE 'demo\_emp\_%')</sql>
+    <sql id="demoBoards">(SELECT BRDNO FROM TBL_BOARD WHERE USERNO IN <include refid="demoUsers"/>)</sql>
+    <sql id="demoDocs">(SELECT DOCNO FROM SGN_DOC WHERE USERNO IN <include refid="demoUsers"/>)</sql>
+    <sql id="demoProjects">(SELECT PRNO FROM PRJ_PROJECT WHERE USERNO IN <include refid="demoUsers"/>)</sql>
+    <sql id="demoRooms">(SELECT MRNO FROM MSG_ROOM WHERE USERNO IN <include refid="demoUsers"/>)</sql>
+
+    <select id="selectDemoCount" resultType="Integer">
+        SELECT COUNT(*) FROM COM_USER WHERE DELETEFLAG='N' AND USERID LIKE 'demo\_emp\_%'
+    </select>
+
+    <!-- 생성: 이전에 삭제한 데모 계정/부서가 있으면 되살린다. -->
+    <select id="selectDemoDeptno" parameterType="String" resultType="String">
+        SELECT DEPTNO FROM COM_DEPT WHERE DEPTCD=#{deptcd} ORDER BY DEPTNO LIMIT 1
+    </select>
+    <update id="updateDemoDept" parameterType="gu.admin.organ.DepartmentVO">
+        UPDATE COM_DEPT 
+           SET DEPTNM=#{deptnm}, PARENTNO=#{parentno}, SORTNO=#{sortno}, USEFLAG='Y', DELETEFLAG='N' 
+         WHERE DEPTNO=#{deptno}
+    </update>
+    <update id="updateDemoDeptManager" parameterType="gu.admin.organ.DepartmentVO">
+        UPDATE COM_DEPT SET MANAGERNO=#{managerno} WHERE DEPTNO=#{deptno}
+    </update>
+    <select id="selectDemoUserno" parameterType="String" resultType="String">
+        SELECT USERNO FROM COM_USER WHERE USERID=#{userid} ORDER BY USERNO LIMIT 1
+    </select>
+    <update id="updateDemoUser" parameterType="gu.member.UserVO">
+        UPDATE COM_USER
+           SET USERNM=#{usernm}, USERPW=#{userpw}, USERROLE=#{userrole}, DEPTNO=#{deptno}
+             , USERPOS=#{userpos}, USERSTATUS='A', DELETEFLAG='N'
+             , PWCHANGE='N', LOGINFAIL=0, LOCKDATE=NULL, OTPSECRET=NULL, OTPLAST=0, ADMINPERM=NULL
+             , TELNO=#{telno}, WORKEMAIL=#{workemail}, HIREDATE=#{hiredate}
+         WHERE USERNO=#{userno}
+    </update>
+    <select id="selectDemoBoardGroup" resultType="gu.admin.board.BoardGroupVO">
+        SELECT BGNO, BGNAME, BGREADONLY, BGREPLY, BGNOTICE, BGDEPT
+          FROM TBL_BOARDGROUP
+         WHERE BGDELETEFLAG='N' AND BGUSED='Y' AND BGDEPT!='S' AND DEMOFLAG='N'
+         ORDER BY BGNO
+    </select>
+    <select id="selectDemoBoardGroupNo" resultType="String">
+        SELECT BGNO FROM TBL_BOARDGROUP WHERE DEMOFLAG='Y' ORDER BY BGNO LIMIT 1
+    </select>
+    <update id="updateDemoBoardGroup" parameterType="String">UPDATE TBL_BOARDGROUP SET BGDELETEFLAG='N', DEMOFLAG='Y' WHERE BGNO=#{bgno}</update>
+    <!-- 필독 글을 데모 직원의 60%가 읽은 것으로 표시 -->
+    <insert id="insertDemoBoardRead" parameterType="String">
+        INSERT IGNORE INTO TBL_BOARDREAD(BRDNO, USERNO, READDATE)
+        SELECT BRDNO, CU.USERNO, NOW() FROM TBL_BOARD TB INNER JOIN COM_USER CU ON CU.USERNO!=TB.USERNO
+         WHERE BRDNO=#{brdno} AND CU.USERNO IN <include refid="demoUsers"/> AND CU.DELETEFLAG='N' AND MOD(CU.USERNO, 5) &lt; 3
+    </insert>
+    <select id="selectDemoResourceNo" parameterType="String" resultType="String">
+        SELECT RSNO FROM RSC_RESOURCE WHERE DEMOFLAG='Y' AND REPLACE(RSNAME, '(데모)', '')=#{rsname} ORDER BY RSNO LIMIT 1
+    </select>
+    <insert id="insertDemoResource" parameterType="gu.reserve.ResourceVO" useGeneratedKeys="true" keyProperty="rsno">
+        INSERT INTO RSC_RESOURCE(RSTYPE, RSNAME, DEMOFLAG) VALUES (#{rstype}, #{rsname}, 'Y')
+    </insert>
+    <update id="updateDemoResource" parameterType="String">UPDATE RSC_RESOURCE SET DELETEFLAG='N' WHERE RSNO=#{rsno}</update>
+    <insert id="insertDemoWorks" parameterType="list">
+        INSERT INTO ATD_WORK(USERNO, AWDATE, STARTTIME, ENDTIME, AWMEMO, EDITNO, EDITDATE) VALUES
+        <foreach item="item" collection="list" separator=",">
+            (#{item.userno}, #{item.awdate}, #{item.starttime}, #{item.endtime}, #{item.awmemo}, #{item.editnm}, IF(#{item.editnm} IS NULL, NULL, NOW()))
+        </foreach>
+    </insert>
+    <!-- 입사할 때의 부서와 직위, 입사일과 오늘의 중간에 한 직급 승진과 부서장 발령, 겸직 -->
+    <insert id="insertDemoUserHist">
+        INSERT INTO COM_USERHIST(USERNO, UHTYPE, UHBEFORE, UHAFTER, ADMINNO, INSERTDATE)
+        SELECT * FROM (
+            SELECT CU.USERNO, '부서' UHTYPE, '' UHBEFORE, DEPTNM UHAFTER, NULL ADMINNO, HIREDATE + INTERVAL 9 HOUR HDATE
+              FROM COM_USER CU INNER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO WHERE CU.USERNO IN <include refid="demoUsers"/>
+             UNION ALL
+            SELECT CU.USERNO, '직위', '', IFNULL(CB.CODENM, CC.CODENM), NULL, HIREDATE + INTERVAL 9 HOUR
+              FROM COM_USER CU INNER JOIN COM_CODE CC ON CC.CLASSNO=3 AND CC.CODECD=USERPOS
+              LEFT OUTER JOIN COM_CODE CB ON CB.CLASSNO=3 AND CB.CODECD=LPAD(USERPOS - 1, 2, '0') WHERE CU.USERNO IN <include refid="demoUsers"/>
+             UNION ALL
+            SELECT CU.USERNO, '직위', CB.CODENM, CC.CODENM, NULL, HIREDATE + INTERVAL DATEDIFF(NOW(), HIREDATE) DIV 2 DAY + INTERVAL 9 HOUR
+              FROM COM_USER CU INNER JOIN COM_CODE CC ON CC.CLASSNO=3 AND CC.CODECD=USERPOS
+             INNER JOIN COM_CODE CB ON CB.CLASSNO=3 AND CB.CODECD=LPAD(USERPOS - 1, 2, '0') WHERE CU.USERNO IN <include refid="demoUsers"/>
+             UNION ALL
+            SELECT CU.USERNO, '역할', CB.CODENM, CC.CODENM, NULL, HIREDATE + INTERVAL DATEDIFF(NOW(), HIREDATE) DIV 2 DAY + INTERVAL 9 HOUR
+              FROM COM_USER CU INNER JOIN COM_CODE CC ON CC.CLASSNO=1 AND CC.CODECD='M'
+             INNER JOIN COM_CODE CB ON CB.CLASSNO=1 AND CB.CODECD='U' WHERE USERROLE='M' AND CU.USERNO IN <include refid="demoUsers"/>
+             UNION ALL
+            SELECT SU.USERNO, '겸직', '', CONCAT_WS(' ', DEPTNM, CODENM), NULL, NOW()
+              FROM COM_USERDEPT SU INNER JOIN COM_DEPT CD ON CD.DEPTNO=SU.DEPTNO
+              LEFT OUTER JOIN COM_CODE CC ON CC.CLASSNO=3 AND CC.CODECD=SU.USERPOS WHERE SU.USERNO IN <include refid="demoUsers"/>
+        ) T WHERE USERNO IN (SELECT USERNO FROM COM_USER WHERE DELETEFLAG='N') ORDER BY HDATE, USERNO
+    </insert>
+
+    <!-- 데모 데이터만 삭제: 데모 계정이 만든 데이터와 다른 데이터에 남은 참여 정보 -->
+    <delete id="demoDelAlert">DELETE FROM COM_ALERT WHERE USERNO IN <include refid="demoUsers"/> OR FROMNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelUserDept">DELETE FROM COM_USERDEPT WHERE USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelUserConfig">DELETE FROM COM_USERCONFIG WHERE USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelUserHist">DELETE FROM COM_USERHIST WHERE USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelContact">DELETE FROM ADR_CONTACT WHERE USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelReserve">DELETE FROM RSC_RESERVE WHERE USERNO IN <include refid="demoUsers"/> OR RSNO IN (SELECT RSNO FROM RSC_RESOURCE WHERE DEMOFLAG='Y')</delete>
+    <update id="demoUpdResource">UPDATE RSC_RESOURCE SET DELETEFLAG='Y' WHERE DEMOFLAG='Y'</update>
+    <delete id="demoDelWork">DELETE FROM ATD_WORK WHERE USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelLeave">DELETE FROM ATD_LEAVE WHERE USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelBoardAuth">DELETE FROM TBL_BOARDAUTH WHERE BATYPE='U' AND BATARGET IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelBoardFile">DELETE FROM TBL_BOARDFILE WHERE BRDNO IN <include refid="demoBoards"/></delete>
+    <delete id="demoDelBoardLike">DELETE FROM TBL_BOARDLIKE WHERE BRDNO IN <include refid="demoBoards"/> OR USERNO IN <include refid="demoUsers"/></delete>
+    <update id="demoUpdBoardLike">UPDATE TBL_BOARD TB SET BRDLIKE=(SELECT COUNT(*) FROM TBL_BOARDLIKE WHERE BRDNO=TB.BRDNO) WHERE BRDLIKE!=(SELECT COUNT(*) FROM TBL_BOARDLIKE WHERE BRDNO=TB.BRDNO)</update>
+    <delete id="demoDelBoardRead">DELETE FROM TBL_BOARDREAD WHERE BRDNO IN <include refid="demoBoards"/> OR USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelReply">DELETE FROM TBL_BOARDREPLY WHERE BRDNO IN <include refid="demoBoards"/></delete>
+    <update id="demoUpdReply">UPDATE TBL_BOARDREPLY SET REDELETEFLAG='Y' WHERE USERNO IN <include refid="demoUsers"/></update>
+    <delete id="demoDelBoard">DELETE FROM TBL_BOARD WHERE USERNO IN <include refid="demoUsers"/></delete>
+    <!-- 실제 직원의 글이 있는 데모 게시판은 남긴다. -->
+    <update id="demoUpdBoardGroup">
+        UPDATE TBL_BOARDGROUP TBG SET BGDELETEFLAG='Y'
+         WHERE DEMOFLAG='Y' AND NOT EXISTS (SELECT 1 FROM TBL_BOARD WHERE BGNO=TBG.BGNO AND BRDDELETEFLAG='N')
+    </update>
+
+    <delete id="demoDelSign">DELETE FROM SGN_SIGN WHERE DOCNO IN <include refid="demoDocs"/></delete>
+    <delete id="demoDelSignRef">DELETE FROM SGN_DOCREF WHERE DOCNO IN <include refid="demoDocs"/> OR USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelSignHistory">DELETE FROM SGN_HISTORY WHERE DOCNO IN <include refid="demoDocs"/></delete>
+    <delete id="demoDelSignFile">DELETE FROM SGN_DOCFILE WHERE DOCNO IN <include refid="demoDocs"/></delete>
+    <delete id="demoDelSignReceive">DELETE FROM SGN_RECEIVE WHERE DOCNO IN <include refid="demoDocs"/></delete>
+    <delete id="demoDelSignAlert">DELETE FROM SGN_ALERT WHERE DOCNO IN <include refid="demoDocs"/> OR USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelSignAbsence">DELETE FROM SGN_ABSENCE WHERE USERNO IN <include refid="demoUsers"/> OR DEPUTYNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelSignPath">DELETE FROM SGN_PATH WHERE USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelSignValue">DELETE FROM SGN_DOCVALUE WHERE DOCNO IN <include refid="demoDocs"/></delete>
+    <delete id="demoDelSignDoc">DELETE FROM SGN_DOC WHERE USERNO IN <include refid="demoUsers"/></delete>
+
+    <delete id="demoDelSchAttendee">DELETE FROM SCH_ATTENDEE WHERE USERNO IN <include refid="demoUsers"/> OR SSNO IN (SELECT SSNO FROM SCH_SCHEDULE WHERE USERNO IN <include refid="demoUsers"/>)</delete>
+    <delete id="demoDelSchExcept">DELETE FROM SCH_EXCEPT WHERE SSNO IN (SELECT SSNO FROM SCH_SCHEDULE WHERE USERNO IN <include refid="demoUsers"/>)</delete>
+    <delete id="demoDelSchDetail">DELETE FROM SCH_DETAIL WHERE SSNO IN (SELECT SSNO FROM SCH_SCHEDULE WHERE USERNO IN <include refid="demoUsers"/>)</delete>
+    <delete id="demoDelSch">DELETE FROM SCH_SCHEDULE WHERE USERNO IN <include refid="demoUsers"/></delete>
+
+    <delete id="demoDelTaskReply">DELETE FROM PRJ_TASKREPLY WHERE USERNO IN <include refid="demoUsers"/> OR PTNO IN (SELECT PTNO FROM PRJ_TASK WHERE PRNO IN <include refid="demoProjects"/>)</delete>
+    <delete id="demoDelTaskFile">DELETE FROM PRJ_TASKFILE WHERE USERNO IN <include refid="demoUsers"/> OR PTNO IN (SELECT PTNO FROM PRJ_TASK WHERE PRNO IN <include refid="demoProjects"/>)</delete>
+    <delete id="demoDelTaskTime">DELETE FROM PRJ_TASKTIME WHERE USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelTemplate">DELETE FROM PRJ_TEMPLATE WHERE USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelTask">DELETE FROM PRJ_TASK WHERE PRNO IN <include refid="demoProjects"/></delete>
+    <update id="demoUpdTask">UPDATE PRJ_TASK SET MANAGERNO=NULL WHERE MANAGERNO IN <include refid="demoUsers"/></update>
+    <delete id="demoDelProjectMember">DELETE FROM PRJ_MEMBER WHERE PRNO IN <include refid="demoProjects"/> OR USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelProject">DELETE FROM PRJ_PROJECT WHERE USERNO IN <include refid="demoUsers"/></delete>
+
+    <delete id="demoDelMention">DELETE FROM MSG_MENTION WHERE USERNO IN <include refid="demoUsers"/> OR MMNO IN (SELECT MMNO FROM MSG_MESSAGE WHERE MRNO IN <include refid="demoRooms"/>)</delete>
+    <delete id="demoDelReaction">DELETE FROM MSG_REACTION WHERE USERNO IN <include refid="demoUsers"/> OR MMNO IN (SELECT MMNO FROM MSG_MESSAGE WHERE MRNO IN <include refid="demoRooms"/>)</delete>
+    <delete id="demoDelBookmark">DELETE FROM MSG_BOOKMARK WHERE USERNO IN <include refid="demoUsers"/> OR MMNO IN (SELECT MMNO FROM MSG_MESSAGE WHERE MRNO IN <include refid="demoRooms"/>)</delete>
+    <delete id="demoDelEdit">DELETE FROM MSG_EDIT WHERE MMNO IN (SELECT MMNO FROM MSG_MESSAGE WHERE MRNO IN <include refid="demoRooms"/>)</delete>
+    <delete id="demoDelReserveMessage">DELETE FROM MSG_RESERVE WHERE USERNO IN <include refid="demoUsers"/> OR MRNO IN <include refid="demoRooms"/></delete>
+    <delete id="demoDelAuditRequest">DELETE FROM MSG_AUDITREQ WHERE USERNO IN <include refid="demoUsers"/> OR TARGETNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelMessage">DELETE FROM MSG_MESSAGE WHERE MRNO IN <include refid="demoRooms"/></delete>
+    <delete id="demoDelRoomMember">DELETE FROM MSG_MEMBER WHERE MRNO IN <include refid="demoRooms"/></delete>
+    <delete id="demoDelRoom">DELETE FROM MSG_ROOM WHERE USERNO IN <include refid="demoUsers"/></delete>
+    <delete id="demoDelPushSub">DELETE FROM COM_PUSHSUB WHERE USERNO IN <include refid="demoUsers"/></delete>
+
+    <delete id="demoDelLoginout">DELETE FROM COM_LOGINOUT WHERE USERNO IN <include refid="demoUsers"/></delete>
+    <!-- 실제 직원의 문서에 결재자로 남아 있을 수 있으므로 계정은 삭제 표시만 한다. -->
+    <update id="demoUpdUser">UPDATE COM_USER SET DELETEFLAG='Y' WHERE USERID LIKE 'demo\_emp\_%'</update>
+    <!-- 실제 직원이 옮겨 온 데모 부서는 남긴다. -->
+    <update id="demoUpdDept">
+        UPDATE COM_DEPT CD
+           SET DELETEFLAG='Y', MANAGERNO=NULL
+         WHERE DEPTCD LIKE 'DEMO-%'
+           AND NOT EXISTS (SELECT 1 FROM COM_USER WHERE DEPTNO=CD.DEPTNO AND DELETEFLAG='N')
+           AND NOT EXISTS (SELECT 1 FROM COM_USERDEPT WHERE DEPTNO=CD.DEPTNO)
+    </update>
+
+    <!-- 모든 데이터 삭제. 테이블명은 DemoSvc의 상수만 사용한다. -->
+    <delete id="deleteAllRows" parameterType="String">DELETE FROM ${value}</delete>
+    <!-- 사이트 이름, 테마, 메뉴 같은 화면 설정은 업무 자료가 아니므로 남긴다 -->
+    <delete id="allDelConfig">DELETE FROM COM_CONFIG WHERE CFKEY NOT LIKE 'ui.%' AND CFKEY NOT LIKE 'push.%' AND CFKEY NOT LIKE 'login.%'</delete>
+    <!-- 해마다 바뀌는 기본 공휴일(upgrade.sql)은 다시 넣지 않고 이름으로 구분해서 남긴다. 매년 있는 날은 baseInsHoliday에서 다시 넣는다. -->
+    <delete id="allDelHoliday">
+        DELETE FROM SCH_HOLIDAY
+         WHERE SHYEAR IS NULL OR SHYEAR NOT BETWEEN 2024 AND 2036 OR SHTITLE IS NULL
+            OR SHTITLE NOT IN ('설날', '설날 연휴', '추석', '추석 연휴', '부처님오신날'
+                             , '대체공휴일(설날)', '대체공휴일(추석)', '대체공휴일(부처님오신날)', '대체공휴일(삼일절)', '대체공휴일(노동절)', '대체공휴일(어린이날)'
+                             , '대체공휴일(제헌절)', '대체공휴일(광복절)', '대체공휴일(개천절)', '대체공휴일(한글날)', '대체공휴일(성탄절)')
+    </delete>
+    <delete id="allDelUser" parameterType="String">DELETE FROM COM_USER WHERE USERNO!=#{userno}</delete>
+    <!-- 관리자가 속한 부서는 남긴다. -->
+    <delete id="allDelDept" parameterType="String">DELETE FROM COM_DEPT WHERE DEPTNO!=IFNULL((SELECT DEPTNO FROM COM_USER WHERE USERNO=#{userno}), 0)</delete>
+    <update id="allUpdDept">UPDATE COM_DEPT SET PARENTNO=NULL, MANAGERNO=NULL</update>
+
+    <!-- 설치 기본값. tableData.sql, upgrade.sql의 기본 데이터와 같게 유지한다. -->
+    <insert id="baseInsCode">
+        INSERT INTO COM_CODE(CLASSNO, CODECD, CODENM) VALUES
+            (1, 'A', '관리자'), (1, 'M', '부서장'), (1, 'U', '사용자'),
+            (2, '0', '임시저장'), (2, '1', '대기중'), (2, '2', '심사중'), (2, '3', '반려'), (2, '4', '결재 완료'),
+            (3, '01', '선임'), (3, '02', '주임'), (3, '03', '대리'), (3, '04', '과장'), (3, '05', '차장'), (3, '06', '부장'), (3, '07', '이사'),
+            (3, '08', '상무'), (3, '09', '전무'), (3, '10', '부사장'), (3, '11', '사장'), (3, '12', '부회장'), (3, '13', '회장'),
+            (4, '1', '업무'), (4, '2', '회의'), (4, '3', '외근'), (4, '4', '출장'), (4, '5', '교육'), (4, '6', '휴가'), (4, '7', '기타'), (4, '8', '마감'), (4, '9', '워크숍'),
+            (5, '1', '반복없음'), (5, '2', '주단위'), (5, '3', '월단위'), (5, '4', '일단위'), (5, '5', '년단위'),
+            (6, 'Y', '회사'), (6, 'D', '부서'), (6, 'N', '개인')
+    </insert>
+    <insert id="baseInsConfig">INSERT INTO COM_CONFIG(CFKEY, CFVALUE) VALUES ('work.start', '09:00'), ('work.end', '18:00'), ('work.break', '60')</insert>
+    <insert id="baseInsBoardGroup">
+        INSERT INTO TBL_BOARDGROUP(BGNO, BGNAME, BGPARENT, BGDELETEFLAG, BGUSED, BGREPLY, BGREADONLY, BGNOTICE, BGDATE, BGDEPT) VALUES
+            (1, '게시판', NULL, 'N', 'N', 'N', 'N', 'N', NOW(), 'N'),
+            (2, '공지사항', NULL, 'N', 'Y', 'N', 'Y', 'Y', NOW(), 'N'),
+            (3, '일반게시판', NULL, 'N', 'Y', 'Y', 'N', 'N', NOW(), 'N'),
+            (4, '부서게시판', NULL, 'N', 'Y', 'Y', 'N', 'Y', NOW(), 'Y'),
+            (5, '자료실', NULL, 'N', 'Y', 'Y', 'N', 'Y', NOW(), 'N')
+    </insert>
+    <insert id="baseInsDocType">
+        INSERT INTO SGN_DOCTYPE(DTTITLE, DTCONTENTS, DELETEFLAG, DTKIND, DTFIELDS) VALUES
+            ('일반기안서', '&lt;p>1. 목적&lt;/p>&lt;p>2. 내용&lt;/p>', 'N', 'G', NULL),
+            ('휴가신청서', '&lt;p>휴가 사유:&lt;/p>&lt;p>업무 대행자:&lt;/p>', 'N', 'V', '[{"id":"leavetype","label":"휴가 종류","type":"select","width":"F","required":true,"options":["연차","오전 반차","오후 반차","병가","경조","공가"]},{"id":"vacation","label":"휴가 기간","type":"period","width":"F","role":"vacation","required":true}]'),
+            ('지출결의서', '&lt;p>지출 내역:&lt;/p>', 'N', 'E', '[{"id":"amount","label":"청구 금액","type":"amount","width":"F","role":"amount","required":true}]'),
+            ('업무보고서', '&lt;p>1. 진행 업무&lt;/p>&lt;p>2. 예정 업무&lt;/p>', 'N', 'R', NULL)
+    </insert>
+    <insert id="baseInsHoliday">
+        INSERT INTO SCH_HOLIDAY(SHTITLE, SHMONTH, SHDATE, SHCOLOR, DELETEFLAG) VALUES
+            ('신정', 1, 1, 'RED', 'N'), ('삼일절', 3, 1, 'RED', 'N'), ('식목일', 4, 5, 'GREEN', 'N'), ('노동절', 5, 1, 'RED', 'N'),
+            ('어린이날', 5, 5, 'RED', 'N'), ('어버이날', 5, 8, 'GREEN', 'N'), ('스승의날', 5, 15, 'GREEN', 'N'), ('현충일', 6, 6, 'RED', 'N'),
+            ('제헌절', 7, 17, 'RED', 'N'), ('광복절', 8, 15, 'RED', 'N'), ('개천절', 10, 3, 'RED', 'N'), ('한글날', 10, 9, 'RED', 'N'), ('성탄절', 12, 25, 'RED', 'N')
+    </insert>
+</mapper>

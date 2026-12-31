@@ -1,0 +1,36 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 결재란(결재, 합의). signList가 필요 --%>
+            <c:set value="0" var="cnt"/>
+            <div class="signBox">
+				<div class="signPath">
+					<c:forEach var="sign" items="${signList}">
+						<c:choose>
+							<c:when test="${sign.sstype eq '1' or sign.sstype eq '4'}"><c:set var="cnt" value="${cnt + 1}" /></c:when>
+							<c:otherwise>
+								<div class="signArea">
+									<div class="signAreaTop"><c:out value="${sign.userpos}"/></div>
+									<div class="signAreaCenter"><%@ include file="signResult.jspf"%></div>
+									<div class="signAreaBottom"><c:out value="${sign.usernm}"/></div>
+								</div>
+							</c:otherwise>
+						</c:choose>
+					</c:forEach>				
+				</div>
+				<div class="signTitle">${t['<br>결<br><br>재']}</div>
+			</div>			            
+		    <c:if test="${cnt>0}"> 
+	            <div class="signBox">
+					<div class="signPath">
+						<c:forEach var="sign" items="${signList}">
+						    <c:if test="${sign.sstype eq '1' or sign.sstype eq '4'}">					
+								<div class="signArea">
+									<div class="signAreaTop"><c:out value="${sign.userpos}"/></div>
+									<div class="signAreaCenter"><%@ include file="signResult.jspf"%></div>
+									<div class="signAreaBottom"><c:out value="${sign.usernm}"/></div>
+								</div>
+							</c:if>
+						</c:forEach>				
+					</div>
+					<div class="signTitle">${t['<br>합<br><br>의']}</div>
+				</div>
+			</c:if>            

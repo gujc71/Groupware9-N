@@ -1,0 +1,147 @@
+/* 본문 iframe(common/htmlBody.jspf)에 표시하는 HTML의 스타일. 게시판, 메일, 결재 문서에서 사용한다 */
+body.htmlContent {
+    overflow-x: auto;
+    background: none;
+    color: #000;
+    font-size: 14px;
+    line-height: 1.75;
+    overflow-wrap: break-word;
+}
+
+/* 어둡게 (화면 설정). 작성자가 색을 지정한 글은 글자가 바탕에 묻힐 수 있으므로 흰 종이처럼 표시한다 */
+[data-bs-theme=dark] body.htmlContent { color: var(--bs-body-color); }
+[data-bs-theme=dark] body.htmlContent:not(:has([style*="color" i], [style*="background" i], [color], [bgcolor], [class*="marker-"], [class*="pen-"], style)) {
+    & blockquote { background: #233446; color: #a9cdeb; }
+    & code { border-color: #5b3a3d; background: #3a2629; color: #f1aeb5; }
+    & pre { border-color: var(--gw-line); background: var(--gw-soft); }
+    & hr { border-top-color: var(--gw-line); }
+    & figcaption { background: var(--gw-soft); color: inherit; }
+    & .table th { background: var(--gw-soft); }
+    & .table :is(th, td), & table.table, & figure.table > table { border-color: var(--gw-line-strong); }
+}
+[data-bs-theme=dark] body.htmlContent:has([style*="color" i], [style*="background" i], [color], [bgcolor], [class*="marker-"], [class*="pen-"], style) {
+    --bs-body-color: #000;
+    --bs-body-bg: #fff;
+    --bs-emphasis-color: #000;
+    --bs-border-color: #dee2e6;
+    --bs-link-color-rgb: 51, 122, 183;
+    --bs-link-hover-color-rgb: 35, 82, 124;
+    padding: 12px;
+    background: #fff;
+    color: #000;
+    color-scheme: light;
+}
+
+/* ---- 공통. 에디터 입력 화면(js/lexical/lexicalEditor.css의 .lx-input)과 맞춘다 ---- */
+.htmlContent h1 { font-size: 22px; margin: .7em 0 .35em; font-weight: 700; }
+.htmlContent h2 { font-size: 18px; margin: .9em 0 .3em; font-weight: 700; }
+.htmlContent h3 { font-size: 15.5px; margin: .9em 0 .3em; font-weight: 700; }
+.htmlContent h4 { font-size: 15px; margin: .9em 0 .3em; font-weight: 700; }
+.htmlContent h5 { font-size: 14px; margin: .9em 0 .3em; font-weight: 700; }
+.htmlContent h6 { font-size: 13px; margin: .9em 0 .3em; font-weight: 700; }
+.htmlContent p { margin: .45em 0; }
+.htmlContent ul, .htmlContent ol { margin: .45em 0; padding-left: 1.5em; }
+.htmlContent img { max-width: 100%; }
+.htmlContent hr { margin: 1.1em 0; border: 0; border-top: 1px solid #d7dde8; opacity: 1; }
+
+.htmlContent blockquote {
+    margin: .7em 0;
+    padding: .4em 12px .4em 14px;
+    border-left: 3px solid #0d6efd;
+    background: #e7f1ff;
+    color: #0a58ca;
+    font-size: inherit;
+}
+
+.htmlContent code {
+    padding: 1px 4px;
+    border: 1px solid #f3d2d2;
+    border-radius: 3px;
+    background: #fef2f2;
+    color: #b02626;
+    font-size: 12.5px;
+}
+
+.htmlContent pre {
+    padding: 12px 14px;
+    border: 1px solid #e6eaf1;
+    border-radius: 3px;
+    background: #f4f6fa;
+    font-size: 12.5px;
+    white-space: pre-wrap;
+}
+
+.htmlContent pre code { padding: 0; border: 0; background: none; color: inherit; }
+
+/* 하위 목록만 담은 li의 글머리표 숨김 */
+.htmlContent li:has(> ul:first-child, > ol:first-child) { list-style: none; }
+
+/* 체크 목록 */
+.htmlContent li[aria-checked] { list-style: none; }
+.htmlContent li[aria-checked]::before {
+    content: "\2610";
+    display: inline-block;
+    width: 1.3em;
+    margin-left: -1.3em;
+}
+.htmlContent li[aria-checked="true"]::before { content: "\2611\FE0E"; }
+
+/* ---- 예전 에디터(CKEditor)로 작성한 글. 클래스 이름은 저장된 본문에 있으므로 바꾸면 안 된다 ---- */
+.htmlContent .text-tiny { font-size: .7em; }
+.htmlContent .text-small { font-size: .85em; }
+.htmlContent .text-big { font-size: 1.4em; }
+.htmlContent .text-huge { font-size: 1.8em; }
+
+.htmlContent .marker-yellow { background: #fdfd77; }
+.htmlContent .marker-green { background: #62f962; }
+.htmlContent .marker-pink { background: #fc7899; }
+.htmlContent .marker-blue { background: #72ccfd; }
+.htmlContent .pen-red { background: none; color: #e71313; }
+.htmlContent .pen-green { background: none; color: #128a00; }
+
+/* 이미지 */
+.htmlContent .image { display: table; clear: both; min-width: 50px; margin: .9em auto; text-align: center; }
+.htmlContent .image img { display: block; min-width: 100%; height: auto; margin: 0 auto; }
+.htmlContent .image.image_resized { display: block; box-sizing: border-box; max-width: 100%; }
+.htmlContent .image.image_resized img { width: 100%; }
+.htmlContent img.image_resized { height: auto; }
+.htmlContent .image-inline { display: inline-flex; align-items: flex-start; max-width: 100%; }
+.htmlContent .image > figcaption,
+.htmlContent .table > figcaption {
+    display: table-caption;
+    padding: .6em;
+    background: #f7f7f7;
+    color: #333;
+    font-size: .75em;
+    text-align: center;
+}
+.htmlContent .image > figcaption { caption-side: bottom; }
+.htmlContent .table > figcaption { caption-side: top; }
+.htmlContent .image.image_resized > figcaption { display: block; }
+
+.htmlContent .image-style-align-left { float: left; clear: none; margin-right: 1.5em; }
+.htmlContent .image-style-align-right,
+.htmlContent .image-style-side { float: right; clear: none; margin-left: 1.5em; }
+.htmlContent .image-style-side { max-width: 50%; }
+.htmlContent .image-style-align-center { margin-left: auto; margin-right: auto; }
+.htmlContent .image-style-block-align-left { margin-left: 0; margin-right: auto; }
+.htmlContent .image-style-block-align-right { margin-left: auto; margin-right: 0; }
+
+/* 표 */
+.htmlContent .table { margin: .9em auto; }
+.htmlContent figure.table { display: table; }
+.htmlContent figure.table > table { width: 100%; height: 100%; }
+.htmlContent table.table,
+.htmlContent figure.table > table { border: 1px double #b3b3b3; border-collapse: collapse; }
+.htmlContent .table th,
+.htmlContent .table td { min-width: 2em; padding: .4em; border: 1px solid #bfbfbf; overflow-wrap: break-word; }
+.htmlContent .table th { background: #0000000d; font-weight: 700; text-align: start; }
+.htmlContent .table.table-style-align-left { float: left; margin-right: 1.5em; }
+.htmlContent .table.table-style-align-right { float: right; margin-left: 1.5em; }
+.htmlContent .table.table-style-block-align-left { margin-left: 0; margin-right: auto; }
+.htmlContent .table.table-style-block-align-right { margin-left: auto; margin-right: 0; }
+
+/* 체크 목록 */
+.htmlContent .todo-list { list-style: none; }
+.htmlContent .todo-list__label > input { width: 16px; height: 16px; margin: 0 5px 0 -21px; vertical-align: middle; }
+.htmlContent .todo-list__label__description { vertical-align: middle; }

@@ -1,0 +1,19 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 첫 화면의 카드: 공지사항 --%>
+<div class="card">
+    <div class="card-header">
+        <i class="fa fa-volume-high fa-fw"></i> <s:message code="common.notice"/>
+    </div>
+    <div class="card-body maxHeight400">
+        <c:forEach var="noticeList" items="${noticeList}" varStatus="status">    
+            <c:url var="link" value="boardRead">
+                <c:param name="brdno" value="${noticeList.brdno}" />
+            </c:url>    
+            <a href="${link}" data-onclick="return fn_openLayer(this.href)">
+            <div class="listBody listTitle">
+                <c:out value="${noticeList.brdtitle}"/>
+            </div>    
+            </a>
+        </c:forEach>
+    </div>
+</div>

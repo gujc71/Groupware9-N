@@ -1,0 +1,22 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 결재 문서의 입력항목 표시. 읽기와 인쇄에서 함께 사용한다. fieldList가 필요 --%>
+<c:if test="${not empty fieldList}">
+	<div class="docFields">
+		<c:forEach var="field" items="${fieldList}">
+			<div class="docField <c:if test="${field.wide}">docFieldWide</c:if>">
+				<div class="docFieldName"><c:out value="${field.label}"/></div>
+				<c:choose>
+					<c:when test="${field.type=='table'}">
+						<div class="docFieldValue docFieldTable">
+							<table>
+								<thead><tr><c:forEach var="head" items="${field.heads}"><th><c:out value="${head}"/></th></c:forEach></tr></thead>
+								<tbody><c:forEach var="row" items="${field.rows}"><tr><c:forEach var="cell" items="${row}" varStatus="status"><td <c:if test="${field.nums[status.index]}">class="num"</c:if>><c:out value="${cell}"/></td></c:forEach></tr></c:forEach></tbody>
+							</table>
+						</div>
+					</c:when>
+					<c:otherwise><div class="docFieldValue"><c:out value="${field.text}"/></div></c:otherwise>
+				</c:choose>
+			</div>
+		</c:forEach>
+	</div>
+</c:if>

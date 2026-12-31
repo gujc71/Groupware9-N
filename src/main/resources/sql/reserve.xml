@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.reserve.ReserveMapper">
+
+    <!-- 자원. field1: 'Y'면 예약할 수 있는 것만 -->
+    <select id="selectResourceList" resultType="gu.reserve.ResourceVO" parameterType="String">
+        SELECT RSNO, RSTYPE, RSNAME, RSPLACE, RSCAPACITY, RSNOTE, USEFLAG
+          FROM RSC_RESOURCE
+         WHERE DELETEFLAG='N'
+        <if test='_parameter == "Y"'>AND USEFLAG='Y'</if>
+         ORDER BY RSTYPE, RSNAME, RSNO
+    </select>
+
+    <select id="selectResourceOne" resultType="gu.reserve.ResourceVO" parameterType="String">
+        SELECT RSNO, RSTYPE, RSNAME, RSPLACE, RSCAPACITY, RSNOTE, USEFLAG FROM RSC_RESOURCE WHERE RSNO=#{rsno} AND DELETEFLAG='N'
+    </select>
+
+    <!-- 같은 자원을 동시에 예약하지 않도록 잠근다. 예약할 수 없는 자원이면 null -->
+    <select id="selectResourceLock" resultType="String" parameterType="String">
+        SELECT RSNAME FROM RSC_RESOURCE WHERE RSNO=#{rsno} AND USEFLAG='Y' AND DELETEFLAG='N' FOR UPDATE
+    </select>
+
+    <insert id="insertResource" parameterType="gu.reserve.ResourceVO">
+        INSERT INTO RSC_RESOURCE(RSTYPE, RSNAME, RSPLACE, RSCAPACITY, RSNOTE, USEFLAG, DELETEFLAG)
+        VALUES (#{rstype}, #{rsname}, #{rsplace}, #{rscapacity}, #{rsnote}, #{useflag}, 'N')
+    </insert>
+
+    <update id="updateResource" parameterType="gu.reserve.ResourceVO">
+        UPDATE RSC_RESOURCE
+           SET RSTYPE=#{rstype}, RSNAME=#{rsname}, RSPLACE=#{rsplace}, RSCAPACITY=#{rscapacity}, RSNOTE=#{rsnote}, USEFLAG=#{useflag}
+         WHERE RSNO=#{rsno}
+    </update>
+
+    <update id="deleteResource" parameterType="String">
+        UPDATE RSC_RESOURCE SET DELETEFLAG='Y' WHERE RSNO=#{rsno}
+    </update>
+
+    <sql id="reserveColumns">
+        SELECT RVNO, RV.RSNO, RSNAME, RV.USERNO, USERNM, DEPTNM, SSNO, RVPURPOSE
+             , DATE_FORMAT(RVSTART, '%Y-%m-%dT%H:%i') RVSTART, DATE_FORMAT(RVEND, '%Y-%m-%dT%H:%i') RVEND
+          FROM RSC_RESERVE RV
+         INNER JOIN RSC_RESOURCE RS ON RS.RSNO=RV.RSNO AND RS.DELETEFLAG='N'
+         INNER JOIN COM_USER CU ON CU.USERNO=RV.USERNO
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+    </sql>
+
+    <select id="selectReserveList" resultType="gu.reserve.ReserveVO" parameterType="map">
+        <include refid="reserveColumns"/>
+         WHERE RVSTART &lt; #{to} AND RVEND &gt; #{from}
+         ORDER BY RVSTART
+    </select>
+
+    <select id="selectMyReserve" resultType="gu.reserve.ReserveVO" parameterType="String">
+        <include refid="reserveColumns"/>
+         WHERE RV.USERNO=#{userno} AND RVEND &gt; NOW()
+         ORDER BY RVSTART
+         LIMIT 20
+    </select>
+
+    <select id="selectReserveOne" resultType="gu.reserve.ReserveVO" parameterType="String">
+        <include refid="reserveColumns"/>
+         WHERE RVNO=#{rvno}
+    </select>
+
+    <!-- 겹치는 예약. 끝나는 시각에 시작하는 것은 겹치지 않는다. -->
+    <select id="selectReserveConflict" resultType="gu.reserve.ReserveVO" parameterType="gu.reserve.ReserveVO">
+        <include refid="reserveColumns"/>
+         WHERE RV.RSNO=#{rsno} AND RVSTART &lt; #{rvend} AND RVEND &gt; #{rvstart}
+        <if test="rvno != null and rvno != ''">AND RVNO!=#{rvno}</if>
+         ORDER BY RVSTART
+         LIMIT 1
+    </select>
+
+    <insert id="insertReserve" parameterType="gu.reserve.ReserveVO" useGeneratedKeys="true" keyProperty="rvno">
+        INSERT INTO RSC_RESERVE(RSNO, USERNO, SSNO, RVSTART, RVEND, RVPURPOSE, INSERTDATE)
+        VALUES (#{rsno}, #{userno}, #{ssno}, #{rvstart}, #{rvend}, #{rvpurpose}, NOW())
+    </insert>
+
+    <update id="updateReserve" parameterType="gu.reserve.ReserveVO">
+        UPDATE RSC_RESERVE SET RSNO=#{rsno}, RVSTART=#{rvstart}, RVEND=#{rvend}, RVPURPOSE=#{rvpurpose} WHERE RVNO=#{rvno}
+    </update>
+
+    <delete id="deleteReserve" parameterType="String">
+        DELETE FROM RSC_RESERVE WHERE RVNO=#{rvno}
+    </delete>
+
+    <!-- 일정과 함께 등록한 예약 -->
+    <delete id="deleteReserveBySchedule" parameterType="map">
+        DELETE FROM RSC_RESERVE WHERE SSNO=#{ssno}
+        <if test="date != null">AND DATE(RVSTART)=#{date}</if>
+    </delete>
+
+    <select id="selectScheduleResource" resultType="gu.reserve.ResourceVO" parameterType="String">
+        SELECT DISTINCT RS.RSNO, RSNAME, RSTYPE, RSPLACE
+          FROM RSC_RESERVE RV
+         INNER JOIN RSC_RESOURCE RS ON RS.RSNO=RV.RSNO
+         WHERE SSNO=#{ssno}
+         ORDER BY RSTYPE, RSNAME
+    </select>
+</mapper>

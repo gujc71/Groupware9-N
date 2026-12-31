@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.etc.EtcMapper">
+
+    <!-- 읽은 뒤에 추가된 좋아요와 댓글(내 글, 내가 댓글을 쓴 글). 본인이 한 것과 삭제되었거나 볼 수 없는 글은 제외. userno가 필요 -->
+    <sql id="alertSource">
+        SELECT TB.BRDNO, TBL.BLNO RENO, TBL.BLDATE BRDDATE, TBL.USERNO, 'thumbs-up' TYPE
+          FROM TBL_BOARD TB
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+          LEFT OUTER JOIN TBL_BOARDREAD TBR ON TBR.BRDNO=TB.BRDNO AND TBR.USERNO=#{userno}
+         INNER JOIN TBL_BOARDLIKE TBL ON TBL.BRDNO=TB.BRDNO AND TBL.USERNO!=#{userno}
+         WHERE TB.BRDDELETEFLAG='N' AND TBG.BGDELETEFLAG='N' AND TBG.BGUSED='Y' AND TB.USERNO=#{userno}
+           AND TBL.BLDATE > IF(TB.BRDDATE>IFNULL(TBR.READDATE,0), TB.BRDDATE, TBR.READDATE)
+           <include refid="gu.board.BoardMapper.boardDeptAuth"/>
+        UNION ALL
+        SELECT BRDNO, RENO, BRDDATE, USERNO
+             , IF(EXISTS (SELECT 1 FROM TBL_BOARDREPLY TBRE WHERE TBRE.BRDNO=RS.BRDNO AND TBRE.USERNO=#{userno} AND TBRE.REDELETEFLAG='N'), 'comments', 'copy') TYPE
+          FROM (
+                SELECT TB.BRDNO, TBRE.RENO, TBRE.REDATE BRDDATE, TBRE.USERNO
+                  FROM TBL_BOARD TB
+                 INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+                  LEFT OUTER JOIN TBL_BOARDREAD TBR ON TBR.BRDNO=TB.BRDNO AND TBR.USERNO=#{userno}
+                 INNER JOIN TBL_BOARDREPLY TBRE ON TBRE.BRDNO=TB.BRDNO AND TBRE.REDELETEFLAG='N'
+                 WHERE TB.BRDDELETEFLAG='N' AND TBG.BGDELETEFLAG='N' AND TBG.BGUSED='Y' AND TB.USERNO=#{userno} AND TBRE.USERNO!=#{userno}
+                   AND TBRE.REDATE > IF(TB.BRDDATE>IFNULL(TBR.READDATE,0), TB.BRDDATE, TBR.READDATE)
+                   <include refid="gu.board.BoardMapper.boardDeptAuth"/>
+                UNION
+                SELECT TBR.BRDNO, TBRE.RENO, TBRE.REDATE BRDDATE, TBRE.USERNO
+                  FROM TBL_BOARDREPLY TBR
+                 INNER JOIN TBL_BOARD TB ON TB.BRDNO=TBR.BRDNO
+                 INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+                 INNER JOIN TBL_BOARDREAD TBRR ON TBR.BRDNO=TBRR.BRDNO
+                 INNER JOIN TBL_BOARDREPLY TBRE ON TBRE.BRDNO=TBR.BRDNO AND TBRE.REDELETEFLAG='N'
+                 WHERE TBR.REDELETEFLAG='N' AND TBR.USERNO=#{userno} AND TBRR.USERNO=#{userno} AND TBRE.USERNO!=#{userno}
+                   AND TB.BRDDELETEFLAG='N' AND TBG.BGDELETEFLAG='N' AND TBG.BGUSED='Y'
+                   AND TBRE.REDATE > TBRR.READDATE
+                   <include refid="gu.board.BoardMapper.boardDeptAuth"/>
+          ) RS
+    </sql>
+
+    <select id="selectAlertCount" parameterType="String" resultType="Integer">
+        SELECT COUNT(*)
+          FROM (<include refid="alertSource"/>) DS
+    </select>
+    
+    <select id="selectRecentAlertList" parameterType="String" resultType="gu.board.BoardVO">
+        SELECT DS.BRDNO, DS.RENO, UF_DATETIME2STRING(DS.BRDDATE) BRDDATE, DS.TYPE AS extfield1
+             , TB.BRDTITLE
+          FROM (<include refid="alertSource"/>) DS
+         INNER JOIN TBL_BOARD TB ON DS.BRDNO=TB.BRDNO
+         ORDER BY DS.BRDDATE DESC
+         LIMIT 5
+     </select>
+     
+    <select id="selectAlertList" parameterType="String" resultType="gu.board.BoardVO">
+        SELECT DS.BRDNO, DS.RENO, DATE_FORMAT(DS.BRDDATE,'%Y-%m-%d %H:%i') BRDDATE, DS.USERNO, DS.TYPE AS extfield1
+             , TB.BRDTITLE, TB.BRDLIKE, USERNM BRDWRITER
+             , (SELECT COUNT(*) FROM TBL_BOARDREAD WHERE BRDNO=TB.BRDNO) BRDHIT
+             , (SELECT COUNT(*) FROM TBL_BOARDREPLY WHERE BRDNO=TB.BRDNO AND REDELETEFLAG='N') REPLYCNT
+          FROM (<include refid="alertSource"/>) DS
+         INNER JOIN TBL_BOARD TB ON DS.BRDNO=TB.BRDNO
+         INNER JOIN COM_USER CU ON CU.USERNO=DS.USERNO
+         ORDER BY DS.BRDDATE DESC
+    </select>
+
+    <select id="selectUserPostCount" parameterType="gu.board.BoardSearchVO" resultType="Integer">
+        SELECT (
+                SELECT COUNT(*)
+                  FROM TBL_BOARD TB
+                 INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+                 WHERE BRDDELETEFLAG='N' AND TBG.BGDELETEFLAG='N' AND TBG.BGUSED='Y' AND TB.USERNO=#{searchExt1}
+                 <include refid="gu.board.BoardMapper.boardDeptAuth"/>
+               ) + (
+                SELECT COUNT(*)
+                  FROM TBL_BOARDREPLY TBR
+                 INNER JOIN TBL_BOARD TB ON TB.BRDNO=TBR.BRDNO
+                 INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+                 WHERE TBR.REDELETEFLAG='N' AND TB.BRDDELETEFLAG='N' AND TBG.BGDELETEFLAG='N' AND TBG.BGUSED='Y' AND TBR.USERNO=#{searchExt1}
+                 <include refid="gu.board.BoardMapper.boardDeptAuth"/>
+               ) 
+     </select>        
+    <select id="selectUserPostList" parameterType="gu.board.BoardSearchVO" resultType="gu.board.BoardVO">
+        SELECT DS.BRDNO, DATE_FORMAT(DS.BRDDATE,'%Y-%m-%d %H:%i') BRDDATE, DS.TYPE extfield1
+             , TB.BRDTITLE, BGNAME, USERNM BRDWRITER
+             , (SELECT COUNT(*) FROM TBL_BOARDREAD WHERE BRDNO=TB.BRDNO) BRDHIT
+             , (SELECT COUNT(*) FROM TBL_BOARDREPLY WHERE BRDNO=TB.BRDNO AND REDELETEFLAG='N') REPLYCNT
+          FROM (
+                SELECT TB.BRDNO, BRDDATE, 'copy' as TYPE
+                  FROM TBL_BOARD TB
+                 WHERE BRDDELETEFLAG='N' AND TB.USERNO=#{searchExt1}
+                UNION ALL
+                SELECT TBR.BRDNO, TBR.REDATE BRDDATE, 'comments' as TYPE
+                  FROM TBL_BOARDREPLY TBR
+                 WHERE TBR.REDELETEFLAG='N' AND TBR.USERNO=#{searchExt1}
+                 ORDER BY BRDDATE DESC
+        ) DS
+         INNER JOIN TBL_BOARD TB ON DS.BRDNO=TB.BRDNO
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO    
+         INNER JOIN COM_USER CU ON CU.USERNO=TB.USERNO
+         WHERE TB.BRDDELETEFLAG='N' AND TBG.BGDELETEFLAG='N' AND TBG.BGUSED='Y'
+         <include refid="gu.board.BoardMapper.boardDeptAuth"/>
+         ORDER BY DS.BRDDATE DESC
+         <include refid="gu.common.CommonMapper.paging"/>
+     </select>
+
+    <!-- 첨부파일을 볼 수 있으면 1, 없으면 0. 첨부로 등록되지 않은 파일(사진, 본문 이미지)은 NULL -->
+    <select id="selectFileAuth" parameterType="java.util.Map" resultType="Integer">
+        SELECT MAX(DS.AUTH)
+          FROM (
+                SELECT EXISTS (SELECT 1
+                                 FROM TBL_BOARD TB
+                                INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+                                WHERE TB.BRDNO=TBF.BRDNO AND TB.BRDDELETEFLAG='N'
+                                <include refid="gu.board.BoardMapper.boardOneAuth"/>) AUTH
+                  FROM TBL_BOARDFILE TBF
+                 WHERE TBF.REALNAME=#{realname}
+                UNION ALL
+                SELECT EXISTS (SELECT 1
+                                 FROM SGN_DOC SD
+                                WHERE SD.DOCNO=SDF.DOCNO
+                                  AND (EXISTS (SELECT 1 FROM COM_USER WHERE USERNO=#{userno} AND USERROLE='A')
+                                       OR (SD.DELETEFLAG='N' AND (SD.USERNO=#{userno} OR <include refid="gu.sign.SignMapper.docAuth"/>))))
+                  FROM SGN_DOCFILE SDF
+                 WHERE SDF.REALNAME=#{realname}
+                UNION ALL
+                SELECT EXISTS (SELECT 1 FROM MSG_MEMBER MM WHERE MM.MRNO=MSG.MRNO AND MM.USERNO=#{userno} AND MM.JOINNO &lt; MSG.MMNO AND MSG.DELETEFLAG='N')
+                  FROM MSG_MESSAGE MSG
+                 WHERE MSG.REALNAME=#{realname}
+                UNION ALL
+                SELECT EXISTS (SELECT 1
+                                 FROM PRJ_TASK PT
+                                INNER JOIN PRJ_PROJECT PP ON PP.PRNO=PT.PRNO AND PP.DELETEFLAG='N'
+                                WHERE PT.PTNO=PTF.PTNO AND PT.DELETEFLAG='N'
+                                  AND (PP.USERNO=#{userno} OR EXISTS (SELECT 1 FROM PRJ_MEMBER WHERE PRNO=PP.PRNO AND USERNO=#{userno})
+                                       OR EXISTS (SELECT 1 FROM COM_USER WHERE USERNO=#{userno} AND USERROLE='A')))
+                  FROM PRJ_TASKFILE PTF
+                 WHERE PTF.REALNAME=#{realname}
+               ) DS
+    </select>
+
+    <select id="selectUserDeptno" parameterType="String" resultType="String">
+        SELECT DEPTNO FROM COM_USER WHERE USERNO=#{userno}
+    </select>
+
+    <select id="selectClassCode" parameterType="String"  resultType="gu.etc.ClassCodeVO">
+        SELECT CODECD, CODENM 
+          FROM COM_CODE 
+         WHERE CLASSNO=#{classno} -- AND DELETEFLAG='N'
+         ORDER BY CAST(CODECD AS INT)
+    </select>      
+</mapper>
+

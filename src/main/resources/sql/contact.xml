@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.contact.ContactMapper">
+
+    <!-- 조회 권한: 회사 공유, 같은 부서 공유, 본인이 등록한 연락처 -->
+    <sql id="contactAuth">
+        AC.DELETEFLAG='N'
+        AND (AC.USERNO=#{userno} OR AC.ACSHARE='Y' OR (AC.ACSHARE='D' AND AC.DEPTNO IN <include refid="gu.common.CommonMapper.myDepts"/>))
+    </sql>
+
+    <sql id="includeContact">
+         WHERE <include refid="contactAuth"/>
+        <if test="acshare != null and acshare != ''">AND AC.ACSHARE=#{acshare}</if>
+        <if test="actag != null and actag != ''">AND FIND_IN_SET(#{actag}, AC.ACTAGS)</if>
+        <if test="searchKeyword != null and searchKeyword != '' and searchTypeArr.length > 0">
+            AND <foreach item="item" collection="searchTypeArr" open="(" separator=" OR " close=")">${item} LIKE CONCAT('%', #{searchKeyword}, '%')</foreach>
+        </if>
+    </sql>
+
+    <select id="selectContactCount" resultType="Integer" parameterType="gu.contact.ContactSearchVO">
+        SELECT COUNT(*) FROM ADR_CONTACT AC
+        <include refid="includeContact"/>
+    </select>
+
+    <select id="selectContactList" resultType="gu.contact.ContactVO" parameterType="gu.contact.ContactSearchVO">
+        SELECT ACNO, AC.USERNO, ACSHARE, ACNAME, ACCOMPANY, ACDEPT, ACMOBILE, ACPHONE, ACEMAIL, ACTAGS
+          FROM ADR_CONTACT AC
+        <include refid="includeContact"/>
+         ORDER BY ACNAME, ACNO
+        <include refid="gu.common.CommonMapper.paging"/>
+    </select>
+
+    <!-- 볼 수 있는 연락처의 태그. 콤마로 구분된 그대로 -->
+    <select id="selectContactTags" resultType="String" parameterType="String">
+        SELECT DISTINCT ACTAGS FROM ADR_CONTACT AC
+         WHERE <include refid="contactAuth"/> AND ACTAGS IS NOT NULL
+    </select>
+
+    <select id="selectContactOne" resultType="gu.contact.ContactVO" parameterType="gu.common.Field3VO">
+        SELECT ACNO, AC.USERNO, USERNM, ACSHARE, ACNAME, ACCOMPANY, ACDEPT, ACMOBILE, ACPHONE, ACEMAIL, ACADDRESS, ACTAGS, ACMEMO
+             , DATE_FORMAT(UPDATEDATE, '%Y-%m-%d %H:%i') UPDATEDATE
+          FROM ADR_CONTACT AC
+         INNER JOIN COM_USER CU ON CU.USERNO=AC.USERNO
+         WHERE ACNO=#{field1}
+           AND AC.DELETEFLAG='N'
+           AND (AC.USERNO=#{field2} OR AC.ACSHARE='Y' OR (AC.ACSHARE='D' AND AC.DEPTNO IN (SELECT DEPTNO FROM COM_USER WHERE USERNO=#{field2} UNION SELECT DEPTNO FROM COM_USERDEPT WHERE USERNO=#{field2})))
+    </select>
+
+    <insert id="insertContact" parameterType="gu.contact.ContactVO" useGeneratedKeys="true" keyProperty="acno">
+        INSERT INTO ADR_CONTACT(USERNO, DEPTNO, ACSHARE, ACNAME, ACCOMPANY, ACDEPT, ACMOBILE, ACPHONE, ACEMAIL, ACADDRESS, ACTAGS, ACMEMO, UPDATEDATE, DELETEFLAG)
+        VALUES (#{userno}, (SELECT DEPTNO FROM COM_USER WHERE USERNO=#{userno}), #{acshare}, #{acname}, #{accompany}, #{acdept}, #{acmobile}, #{acphone}
+              , #{acemail}, #{acaddress}, #{actags}, #{acmemo}, NOW(), 'N')
+    </insert>
+
+    <update id="updateContact" parameterType="gu.contact.ContactVO">
+        UPDATE ADR_CONTACT
+           SET ACSHARE=#{acshare}, ACNAME=#{acname}, ACCOMPANY=#{accompany}, ACDEPT=#{acdept}, ACMOBILE=#{acmobile}, ACPHONE=#{acphone}
+             , ACEMAIL=#{acemail}, ACADDRESS=#{acaddress}, ACTAGS=#{actags}, ACMEMO=#{acmemo}, UPDATEDATE=NOW()
+         WHERE ACNO=#{acno}
+    </update>
+
+    <update id="deleteContact" parameterType="String">
+        UPDATE ADR_CONTACT SET DELETEFLAG='Y' WHERE ACNO=#{acno}
+    </update>
+
+    <!-- 메일 받는 사람: 직원(deptnos가 있다)과 주소록 -->
+    <select id="selectMailAddress" resultType="hashmap" parameterType="String">
+        SELECT * FROM (
+            SELECT USERNM 'name', WORKEMAIL 'address', CONCAT_WS(' · ', DEPTNM, CC.CODENM) 'info'
+                 , CONCAT_WS(',', CU.DEPTNO, (SELECT GROUP_CONCAT(DEPTNO) FROM COM_USERDEPT WHERE USERNO=CU.USERNO)) 'deptnos'
+              FROM COM_USER CU
+              LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+              LEFT OUTER JOIN COM_CODE CC ON CC.CODECD=CU.USERPOS AND CC.CLASSNO='3'
+             WHERE CU.DELETEFLAG='N' AND CU.USERSTATUS='A' AND WORKEMAIL LIKE '%@%'
+             UNION ALL
+            SELECT ACNAME, ACEMAIL, CONCAT_WS(' · ', NULLIF(ACCOMPANY, ''), NULLIF(ACDEPT, '')), NULL
+              FROM ADR_CONTACT AC
+             WHERE <include refid="contactAuth"/> AND ACEMAIL LIKE '%@%'
+        ) A
+         ORDER BY name, address
+    </select>
+</mapper>

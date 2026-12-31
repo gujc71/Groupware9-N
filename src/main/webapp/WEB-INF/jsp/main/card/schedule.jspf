@@ -1,0 +1,15 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 첫 화면의 카드: 다가오는 일정 --%>
+<div class="card">
+    <div class="card-header"><i class="fa fa-calendar-days fa-fw"></i> ${t['다가오는 일정']}</div>
+    <div class="card-body">
+        <c:if test="${empty upcomingScheduleList}"><div class="text-muted">${t['예정된 일정이 없습니다.']}</div></c:if>
+        <c:forEach var="sch" items="${upcomingScheduleList}">
+            <div class="listBody">
+                <div class="listTitle" title="<c:out value="${sch.sstitle}"/>">[<c:out value="${t[sch.sstype]}"/>] <a data-onclick="return fn_openLayer(this.href)" href="scheduleRead?ssno=<c:out value="${sch.ssno}"/>"><c:out value="${sch.sstitle}"/></a></div>
+                <div class="listHiddenField field100"><c:out value="${sch.sddate}"/></div>
+                <div class="listHiddenField field60"><c:choose><c:when test="${sch.ssallday=='Y'}">${t['종일']}</c:when><c:otherwise><c:out value="${sch.ssstarthour}"/>:<c:out value="${sch.ssstartminute}"/></c:otherwise></c:choose></div>
+            </div>
+        </c:forEach>
+    </div>
+</div>

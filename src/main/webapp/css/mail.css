@@ -1,0 +1,47 @@
+/* 메일. 왼쪽에 메일함, 오른쪽에 목록 */
+.mailPage { display: flex; gap: 16px; align-items: flex-start; }
+.mailSide { flex: 0 0 200px; min-width: 0; }
+.mailMain { flex: 1 1 0; min-width: 0; }
+#mailFolders { max-height: 65vh; overflow-y: auto; }
+#mailFolders a { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 7px 12px; }
+.mailFolder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mailFolderBtns { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.mailStar { padding: 0 2px; border: 0; background: none; color: var(--gw-muted); line-height: 1; }
+.mailStar.on { color: #e0a800; }
+.mailRow .fa-paperclip { margin-left: 5px; }
+
+/* 받는 사람 입력. 한 사람이 하나의 항목 (mail.js의 fn_mailRecipient) */
+.mailBox { position: relative; height: auto; padding: 3px 6px; cursor: text; }
+.mailBox:focus-within { z-index: 5; border-color: var(--gw-primary); }
+.mailChips { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; max-height: 130px; overflow-y: auto; }
+.mailChips input { flex: 1 1 140px; min-width: 0; height: 26px; padding: 0 4px; border: 0; outline: 0; color: inherit; background: none; }
+.mailChip { display: inline-flex; align-items: center; max-width: 100%; height: 26px; padding-left: 8px; border: 1px solid var(--gw-line-strong); border-radius: 4px; background: var(--gw-soft); cursor: default; }
+.mailChip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mailChip button { flex: none; padding: 0 6px; border: 0; background: none; color: var(--gw-muted); line-height: 1; }
+.mailChip button:hover { color: var(--bs-body-color); }
+.mailChip:focus { outline: 0; border-color: var(--gw-primary); background: var(--gw-tint-strong); }
+.mailChip.invalid { border-color: var(--bs-danger); color: var(--bs-danger); }
+.mailBox .userComplete { left: 0; right: auto; min-width: min(100%, 320px); }
+
+/* 받는 사람 선택 (ContactSelect.jsp) */
+.addressRow { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--bs-border-color); font-weight: normal; cursor: pointer; }
+.addressRow:hover { background: var(--gw-soft); }
+.addressRow input { flex: none; }
+.addressRow > span { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.addressRow small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--gw-muted); }
+.addressRow button { flex: none; padding: 0 4px; border: 0; background: none; color: var(--gw-muted); }
+
+/* 메일 서버에서 가져오는 동안의 표시 */
+.mailLoading { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 16px; color: var(--gw-muted); }
+.mailProgress { position: absolute; top: 0; left: 0; right: 0; height: 3px; overflow: hidden; border-radius: 3px 3px 0 0; visibility: hidden; }
+.mailProgress.on { visibility: visible; background: color-mix(in srgb, var(--gw-primary) 20%, transparent); }
+.mailProgress.on::after { content: ""; position: absolute; inset: 0 60% 0 0; background: var(--gw-primary); animation: mailProgress 1.2s ease-in-out infinite; }
+@keyframes mailProgress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+@media screen and (max-width: 900px) {
+	.mailPage { flex-direction: column; align-items: stretch; }
+	.mailSide { flex: none; }
+	#mailFolders { flex-direction: row; max-height: none; overflow-x: auto; }
+	#mailFolders a { flex: none; border: 1px solid var(--bs-border-color); }
+	.mailMain { flex: none; }
+}

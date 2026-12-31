@@ -1,0 +1,64 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 첫 화면의 카드: 최근 댓글 --%>
+<div class="card">
+    <div class="card-header">
+        <i class="far fa-clock fa-fw"></i> Time Line
+    </div>
+    <div class="card-body maxHeight400">
+        <ul class="chat">
+            <c:forEach var="timeline" items="${timelineList}" varStatus="status">
+                <c:choose>
+                    <c:when test="${status.index % 2 eq 0}">
+                        <li class="left clearfix">
+                                <c:choose>
+                                <c:when test="${timeline.photo==null}">
+                                    <span class="chat-img float-start img-circle">
+                                        <i class="fa fa-user noPhoto"></i>
+                                    </span>
+                                </c:when>
+                                <c:otherwise>
+                                    <img src="fileDownload?downname=<c:out value="${timeline.photo}"/>" title="<c:out value="${timeline.rewriter}"/>" class="chat-img float-start img-circle"/>
+                                </c:otherwise>
+                                </c:choose>                                                
+                            <div class="chat-body clearfix">
+                                <div class="header">
+                                    <strong class="primary-font"><c:out value="${timeline.rewriter}"/></strong>
+                                    <small class="float-end text-muted">
+                                        <i class="far fa-clock fa-fw"></i> <c:out value="${t.tr(timeline.redate)}"/>
+                                    </small>
+                                </div>
+                                <p>
+                                    <a data-onclick="return fn_openLayer(this.href)" href="boardRead?brdno=<c:out value="${timeline.brdno}"/>"><c:out value="${t.f('게시물[%s]에 댓글이 추가되었습니다.', timeline.rememo)}"/></a>    
+                                </p>
+                            </div>
+                        </li>                                    
+                    </c:when>
+                    <c:otherwise>
+                        <li class="right clearfix">
+                            <c:choose>
+                            <c:when test="${timeline.photo==null}">
+                                <span class="chat-img float-end img-circle">
+                                    <i class="fa fa-user noPhoto"></i>
+                                </span>
+                            </c:when>
+                            <c:otherwise>
+                                <img src="fileDownload?downname=<c:out value="${timeline.photo}"/>" title="<c:out value="${timeline.rewriter}"/>" class="chat-img float-end img-circle"/>
+                            </c:otherwise>
+                            </c:choose>
+                            <div class="chat-body clearfix">
+                                <div class="header">
+                                    <small class="text-muted">
+                                        <i class="far fa-clock fa-fw"></i> <c:out value="${t.tr(timeline.redate)}"/></small>
+                                    <strong class="float-end primary-font"><c:out value="${timeline.rewriter}"/></strong>
+                                </div>
+                                <p>
+                                    <a data-onclick="return fn_openLayer(this.href)" href="boardRead?brdno=<c:out value="${timeline.brdno}"/>"><c:out value="${t.f('게시물[%s]에 댓글이 추가되었습니다.', timeline.rememo)}"/></a>    
+                                </p>
+                            </div>
+                        </li>                                            
+                    </c:otherwise>
+                </c:choose>
+            </c:forEach>
+        </ul>    
+    </div>
+</div>

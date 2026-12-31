@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<!-- 관리자 통계. 파라미터는 gu.admin.stat.StatSearchVO. 결과는 map으로 받는다(별칭은 소문자). -->
+<mapper namespace="gu.admin.stat.StatMapper">
+
+    <!-- 데모 계정 제외. CU가 필요 -->
+    <sql id="noDemo">
+        <if test="!demo">AND IFNULL(CU.USERID, '') NOT LIKE 'demo\_emp\_%'</if>
+    </sql>
+
+    <!-- 선택한 부서와 하위 부서. col: 부서번호 컬럼 -->
+    <sql id="inDept">
+        <if test="deptno != null">
+            AND ${col} IN (
+                WITH RECURSIVE DN AS (
+                    SELECT DEPTNO FROM COM_DEPT WHERE DEPTNO=#{deptno}
+                     UNION
+                    SELECT CD.DEPTNO FROM COM_DEPT CD INNER JOIN DN ON DN.DEPTNO=CD.PARENTNO
+                )
+                SELECT DEPTNO FROM DN)
+        </if>
+    </sql>
+
+    <!-- 통계에 넣을 재직자 -->
+    <select id="selectStatUserList" resultType="gu.attend.AttendVO" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT CU.USERNO, CU.USERNM, IFNULL(CD.DEPTNM, '미배정') DEPTNM
+          FROM COM_USER CU
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+         WHERE CU.DELETEFLAG='N' AND CU.USERSTATUS='A'
+        <include refid="noDemo"/>
+        <include refid="inDept"><property name="col" value="CU.DEPTNO"/></include>
+         ORDER BY CD.SORTNO, CD.DEPTNM, CU.USERPOS, CU.USERNM
+    </select>
+
+    <!-- ============================== 전자결재 ============================== -->
+    <!-- 예전에 상신한 문서는 상신일시가 없을 수 있다 -->
+    <sql id="draftDate">IFNULL(SD.DRAFTDATE, SD.INSERTDATE)</sql>
+
+    <!-- 기간에 상신한 문서 -->
+    <sql id="signFrom">
+          FROM SGN_DOC SD
+         INNER JOIN COM_USER CU ON CU.USERNO=SD.USERNO
+         INNER JOIN SGN_DOCTYPE DT ON DT.DTNO=SD.DTNO
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=SD.DEPTNO
+         WHERE SD.DELETEFLAG='N' AND SD.DOCSTATUS!='0'
+           AND <include refid="draftDate"/> >= #{from} AND <include refid="draftDate"/> &lt; DATE_ADD(#{to}, INTERVAL 1 DAY)
+        <include refid="noDemo"/>
+        <include refid="inDept"><property name="col" value="SD.DEPTNO"/></include>
+    </sql>
+    <sql id="signCounts">
+        COUNT(*) cnt, IFNULL(SUM(SD.DOCSTATUS='4'), 0) donecnt, IFNULL(SUM(SD.DOCSTATUS='3'), 0) rejectcnt, IFNULL(SUM(SD.DOCSTATUS IN ('1','2')), 0) ingcnt
+        , ROUND(IFNULL(SUM(SD.DOCSTATUS='4'), 0) * 100 / COUNT(*), 1) donerate, ROUND(IFNULL(SUM(SD.DOCSTATUS='3'), 0) * 100 / COUNT(*), 1) rejectrate
+        , ROUND(AVG(IF(SD.DOCSTATUS='4', TIMESTAMPDIFF(MINUTE, SD.DRAFTDATE, SD.FINISHDATE), NULL)) / 60, 1) hours
+    </sql>
+
+    <select id="selectStatSignSum" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT <include refid="signCounts"/> <include refid="signFrom"/>
+    </select>
+
+    <select id="selectStatSignMonth" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT DATE_FORMAT(<include refid="draftDate"/>, '%Y-%m') ym, <include refid="signCounts"/>
+        <include refid="signFrom"/>
+         GROUP BY ym ORDER BY ym
+    </select>
+
+    <select id="selectStatSignType" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT MAX(DT.DTTITLE) name, <include refid="signCounts"/>
+        <include refid="signFrom"/>
+         GROUP BY SD.DTNO ORDER BY cnt DESC, name
+    </select>
+
+    <!-- 부서는 기안할 때의 부서 -->
+    <select id="selectStatSignDept" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT IFNULL(MAX(IFNULL(CD.DEPTNM, SD.DEPTNM)), '미배정') name, <include refid="signCounts"/>
+        <include refid="signFrom"/>
+         GROUP BY SD.DEPTNO ORDER BY cnt DESC, name
+    </select>
+
+    <!-- 결재자별: 기간에 처리한 결재의 평균 시간과, 기간과 관계없이 지금 기다리는 문서 -->
+    <select id="selectStatSigner" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT *
+          FROM (
+                SELECT MAX(SU.USERNM) usernm, IFNULL(MAX(UD.DEPTNM), '미배정') deptnm
+                     , SUM(SS.SSRESULT IN ('1','2','3') AND SS.SIGNDATE >= #{from} AND SS.SIGNDATE &lt; DATE_ADD(#{to}, INTERVAL 1 DAY)) donecnt
+                     , ROUND(AVG(IF(SS.SSRESULT IN ('1','2','3') AND SS.SIGNDATE >= #{from} AND SS.SIGNDATE &lt; DATE_ADD(#{to}, INTERVAL 1 DAY)
+                                    , TIMESTAMPDIFF(MINUTE, SS.RECEIVEDATE, SS.SIGNDATE), NULL)) / 60, 1) hours
+                     , SUM(<include refid="signWait"/>) waitcnt
+                     , MAX(IF(<include refid="signWait"/>, TIMESTAMPDIFF(DAY, IFNULL(SS.RECEIVEDATE, <include refid="draftDate"/>), NOW()), NULL)) waitdays
+                  FROM SGN_SIGN SS
+                 INNER JOIN SGN_DOC SD ON SD.DOCNO=SS.DOCNO
+                 INNER JOIN COM_USER CU ON CU.USERNO=SD.USERNO
+                 INNER JOIN COM_USER SU ON SU.USERNO=SS.USERNO
+                  LEFT OUTER JOIN COM_DEPT UD ON UD.DEPTNO=SU.DEPTNO
+                 WHERE SD.DELETEFLAG='N' AND SD.DOCSTATUS!='0' AND SS.SSTYPE!='0'
+                <include refid="noDemo"/>
+                <include refid="inDept"><property name="col" value="SD.DEPTNO"/></include>
+                 GROUP BY SS.USERNO
+               ) DS
+         WHERE donecnt > 0 OR waitcnt > 0
+         ORDER BY waitcnt DESC, hours DESC, usernm
+    </select>
+
+    <!-- 지금 결재할 차례 -->
+    <sql id="signWait">(SS.SSRESULT='0' AND SS.SSTYPE!='0' AND SS.SSSTEP=SD.DOCSTEP AND SD.DOCSTATUS IN ('1','2'))</sql>
+
+    <!-- 결재자가 받은 지 delayDays일이 지난 문서 -->
+    <sql id="delayFrom">
+          FROM SGN_DOC SD
+         INNER JOIN SGN_SIGN SS ON SS.DOCNO=SD.DOCNO AND <include refid="signWait"/>
+         INNER JOIN COM_USER CU ON CU.USERNO=SD.USERNO
+          LEFT OUTER JOIN COM_USER SU ON SU.USERNO=SS.USERNO
+         WHERE SD.DELETEFLAG='N'
+           AND IFNULL(SS.RECEIVEDATE, <include refid="draftDate"/>) &lt;= DATE_SUB(NOW(), INTERVAL #{delayDays} DAY)
+        <include refid="noDemo"/>
+        <include refid="inDept"><property name="col" value="SD.DEPTNO"/></include>
+    </sql>
+    <select id="selectStatSignDelay" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT SD.DOCNO docno, SD.DOCTITLE doctitle, IFNULL(SD.DOCTYPENM, '') typenm, IFNULL(SD.DRAFTNM, CU.USERNM) draftnm, SD.DEPTNM deptnm
+             , SU.USERNM signernm, DATE_FORMAT(IFNULL(SS.RECEIVEDATE, <include refid="draftDate"/>), '%Y-%m-%d %H:%i') receivedate
+             , TIMESTAMPDIFF(DAY, IFNULL(SS.RECEIVEDATE, <include refid="draftDate"/>), NOW()) days
+        <include refid="delayFrom"/>
+         ORDER BY days DESC, docno
+    </select>
+
+    <!-- 완료된 지출 문서. 완료일 기준 -->
+    <select id="selectStatExpense" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT DATE_FORMAT(IFNULL(SD.FINISHDATE, SD.UPDATEDATE), '%Y-%m') ym, IFNULL(MAX(IFNULL(CD.DEPTNM, SD.DEPTNM)), '미배정') name
+             , COUNT(*) cnt, SUM(SD.AMOUNT) amount
+          FROM SGN_DOC SD
+         INNER JOIN COM_USER CU ON CU.USERNO=SD.USERNO
+         INNER JOIN SGN_DOCTYPE DT ON DT.DTNO=SD.DTNO AND DT.DTKIND='E'
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=SD.DEPTNO
+         WHERE SD.DELETEFLAG='N' AND SD.DOCSTATUS='4' AND SD.AMOUNT IS NOT NULL
+           AND IFNULL(SD.FINISHDATE, SD.UPDATEDATE) >= #{from} AND IFNULL(SD.FINISHDATE, SD.UPDATEDATE) &lt; DATE_ADD(#{to}, INTERVAL 1 DAY)
+        <include refid="noDemo"/>
+        <include refid="inDept"><property name="col" value="SD.DEPTNO"/></include>
+         GROUP BY ym, SD.DEPTNO
+         ORDER BY ym, amount DESC
+    </select>
+
+    <!-- ============================== 종합 현황 ============================== -->
+    <select id="selectStatTodo" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT (SELECT COUNT(*) FROM COM_USER CU WHERE CU.DELETEFLAG='N' AND CU.USERSTATUS='P' <include refid="noDemo"/>) approvecnt
+             , (SELECT COUNT(*) FROM COM_USER CU WHERE CU.DELETEFLAG='N' AND CU.LOCKDATE > NOW() <include refid="noDemo"/>) lockcnt
+             , (SELECT COUNT(DISTINCT SD.DOCNO) <include refid="delayFrom"/>) delaycnt
+    </select>
+
+    <!-- 날짜별 건수. 건수가 없는 날은 서비스에서 채운다 -->
+    <select id="selectStatDayLogin" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT DATE_FORMAT(LDATE, '%Y-%m-%d') day, COUNT(DISTINCT LO.USERNO) cnt
+          FROM COM_LOGINOUT LO
+         INNER JOIN COM_USER CU ON CU.USERNO=LO.USERNO
+         WHERE LTYPE='I' AND LDATE >= #{from} AND LDATE &lt; DATE_ADD(#{to}, INTERVAL 1 DAY)
+        <include refid="noDemo"/>
+         GROUP BY day
+    </select>
+    <select id="selectStatDaySign" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT DATE_FORMAT(<include refid="draftDate"/>, '%Y-%m-%d') day, COUNT(*) cnt
+        <include refid="signFrom"/>
+         GROUP BY day
+    </select>
+    <select id="selectStatDayBoard" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT DATE_FORMAT(BRDDATE, '%Y-%m-%d') day, COUNT(*) cnt
+          FROM TBL_BOARD TB
+         INNER JOIN COM_USER CU ON CU.USERNO=TB.USERNO
+         WHERE BRDDELETEFLAG='N' AND BRDTEMP='N' AND BRDDATE >= #{from} AND BRDDATE &lt; DATE_ADD(#{to}, INTERVAL 1 DAY)
+        <include refid="noDemo"/>
+         GROUP BY day
+    </select>
+
+    <!-- ============================== 자원 예약 ============================== -->
+    <select id="selectStatResource" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT RSNO rsno, RSNAME name, RSPLACE place, USEFLAG useflag
+             , CASE RSTYPE WHEN '1' THEN '회의실' WHEN '2' THEN '차량' ELSE '장비' END typenm
+          FROM RSC_RESOURCE
+         WHERE DELETEFLAG='N'
+        <if test="!demo">AND DEMOFLAG='N'</if>
+        <if test="rstype != null">AND RSTYPE=#{rstype}</if>
+         ORDER BY RSTYPE, RSNAME, RSNO
+    </select>
+    <select id="selectStatReserve" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT RV.RSNO rsno, RV.USERNO userno, DATE_FORMAT(RVSTART, '%Y-%m-%dT%H:%i') start, DATE_FORMAT(RVEND, '%Y-%m-%dT%H:%i') end
+          FROM RSC_RESERVE RV
+         INNER JOIN COM_USER CU ON CU.USERNO=RV.USERNO
+         WHERE RVEND > #{from} AND RVSTART &lt; DATE_ADD(#{to}, INTERVAL 1 DAY)
+        <include refid="noDemo"/>
+    </select>
+
+    <!-- ============================== 보안 ============================== -->
+    <!-- 로그인 실패는 USERNO 없이 입력한 아이디만 USERNM에 남을 수 있다 -->
+    <sql id="auditFrom">
+          FROM COM_AUDIT AU
+          LEFT OUTER JOIN COM_USER CU ON CU.USERNO=AU.USERNO
+         WHERE AU.INSERTDATE >= #{from} AND AU.INSERTDATE &lt; DATE_ADD(#{to}, INTERVAL 1 DAY)
+        <if test="!demo">AND IFNULL(CU.USERID, IFNULL(AU.USERNM, '')) NOT LIKE 'demo\_emp\_%'</if>
+    </sql>
+
+    <select id="selectStatAuditDay" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT DATE_FORMAT(AU.INSERTDATE, '%Y-%m-%d') day, SUM(AUTYPE='로그인') logincnt, SUM(AUTYPE='로그인 실패') failcnt, SUM(AUTYPE='다운로드') downcnt
+        <include refid="auditFrom"/> AND AUTYPE IN ('로그인', '로그인 실패', '다운로드')
+         GROUP BY day ORDER BY day
+    </select>
+    <select id="selectStatFailIp" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT AUIP ip, COUNT(*) cnt, COUNT(DISTINCT AU.USERNM) usercnt, DATE_FORMAT(MAX(AU.INSERTDATE), '%Y-%m-%d %H:%i') lastdate
+        <include refid="auditFrom"/> AND AUTYPE='로그인 실패'
+         GROUP BY AUIP ORDER BY cnt DESC, lastdate DESC
+    </select>
+    <select id="selectStatFailUser" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT DS.*, IF(EXISTS (SELECT 1 FROM COM_USER XU WHERE XU.DELETEFLAG='N' AND (XU.USERNO=DS.userno OR XU.USERID=DS.name)), 'Y', 'N') existyn
+          FROM (
+                SELECT AU.USERNM name, MAX(AU.USERNO) userno, COUNT(*) cnt, COUNT(DISTINCT AUIP) ipcnt, DATE_FORMAT(MAX(AU.INSERTDATE), '%Y-%m-%d %H:%i') lastdate
+                <include refid="auditFrom"/> AND AUTYPE='로그인 실패'
+                 GROUP BY AU.USERNM
+               ) DS
+         ORDER BY cnt DESC, lastdate DESC
+    </select>
+    <select id="selectStatDownload" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT MAX(AU.USERNM) name, IFNULL(MAX(CD.DEPTNM), '') deptnm, COUNT(*) cnt, DATE_FORMAT(MAX(AU.INSERTDATE), '%Y-%m-%d %H:%i') lastdate
+          FROM COM_AUDIT AU
+          LEFT OUTER JOIN COM_USER CU ON CU.USERNO=AU.USERNO
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+         WHERE AU.INSERTDATE >= #{from} AND AU.INSERTDATE &lt; DATE_ADD(#{to}, INTERVAL 1 DAY) AND AUTYPE='다운로드'
+        <include refid="noDemo"/>
+         GROUP BY AU.USERNO ORDER BY cnt DESC, lastdate DESC
+    </select>
+
+    <!-- 2단계 인증. 관리 권한이 있는 사람은 따로 센다 -->
+    <select id="selectStatOtp" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT COUNT(*) cnt, IFNULL(SUM(OTPSECRET IS NOT NULL), 0) otpcnt
+             , IFNULL(SUM(<include refid="isManager"/>), 0) admincnt, IFNULL(SUM(<include refid="isManager"/> AND OTPSECRET IS NOT NULL), 0) adminotpcnt
+          FROM COM_USER CU
+         WHERE DELETEFLAG='N' AND USERSTATUS='A'
+        <include refid="noDemo"/>
+    </select>
+    <sql id="isManager">(USERROLE='A' OR IFNULL(ADMINPERM, '')!='')</sql>
+    <select id="selectStatNoOtp" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT CU.USERID userid, CU.USERNM usernm, CD.DEPTNM deptnm, IF(USERROLE='A', '관리자', '일부 관리 권한') role
+          FROM COM_USER CU
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+         WHERE CU.DELETEFLAG='N' AND USERSTATUS='A' AND OTPSECRET IS NULL AND <include refid="isManager"/>
+        <include refid="noDemo"/>
+         ORDER BY USERROLE!='A', CU.USERNM
+    </select>
+
+    <!-- idleDays일 넘게 로그인하지 않은 계정. 기록이 없는 계정 중 최근에 만들었거나 입사한 사람은 뺀다 -->
+    <select id="selectStatIdle" resultType="map" parameterType="gu.admin.stat.StatSearchVO">
+        SELECT DS.*, DATEDIFF(NOW(), lastdate) days
+          FROM (
+                SELECT CU.USERNO, CU.USERID userid, CU.USERNM usernm, CD.DEPTNM deptnm, CU.HIREDATE
+                     , (SELECT DATE_FORMAT(MAX(LDATE), '%Y-%m-%d') FROM COM_LOGINOUT LO WHERE LO.USERNO=CU.USERNO AND LTYPE='I') lastdate
+                  FROM COM_USER CU
+                  LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+                 WHERE CU.DELETEFLAG='N' AND CU.USERSTATUS='A'
+                <include refid="noDemo"/>
+               ) DS
+         WHERE lastdate &lt; DATE_SUB(CURDATE(), INTERVAL #{idleDays} DAY)
+            OR (lastdate IS NULL AND (DS.HIREDATE IS NULL OR DS.HIREDATE &lt; DATE_SUB(CURDATE(), INTERVAL #{idleDays} DAY))
+                AND NOT EXISTS (SELECT 1 FROM COM_USERHIST UH
+                                 WHERE UH.USERNO=DS.USERNO AND UHTYPE IN ('상태', '역할') AND IFNULL(UHBEFORE, '')=''
+                                   AND INSERTDATE >= DATE_SUB(CURDATE(), INTERVAL #{idleDays} DAY)))
+         ORDER BY lastdate, usernm
+    </select>
+</mapper>

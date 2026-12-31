@@ -1,0 +1,10 @@
+/target/
+/src/main/resources/db.properties
+/.env
+/frontend/node_modules/
+
+# IDE가 만드는 파일. pom.xml에서 다시 만들 수 있다
+/.idea/
+/.settings/
+/.classpath
+/.smarttomcat/

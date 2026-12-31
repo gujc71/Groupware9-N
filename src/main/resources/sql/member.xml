@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.member.MemberMapper">
+
+    <!-- 개인 설정. field1: 사용자, field2: 항목, field3: 값 -->
+    <select id="selectUserConfigList" parameterType="String" resultType="gu.common.Field3VO">
+        SELECT CFKEY FIELD1, CFVALUE FIELD2 FROM COM_USERCONFIG WHERE USERNO=#{userno}
+    </select>
+
+    <insert id="saveUserConfig" parameterType="gu.common.Field3VO">
+        INSERT INTO COM_USERCONFIG(USERNO, CFKEY, CFVALUE) VALUES (#{field1}, #{field2}, #{field3})
+        ON DUPLICATE KEY UPDATE CFVALUE=VALUES(CFVALUE)
+    </insert>
+
+    <delete id="deleteUserConfig" parameterType="gu.common.Field3VO">
+        DELETE FROM COM_USERCONFIG WHERE USERNO=#{field1} AND CFKEY=#{field2}
+    </delete>
+
+    <!-- 직원 조회: 이름, 부서, 업무 전화 -->
+    <sql id="includeMember">
+         WHERE CU.DELETEFLAG='N' AND CU.USERSTATUS='A'
+           AND (CU.USERNM LIKE CONCAT('%', #{searchKeyword}, '%') OR CD.DEPTNM LIKE CONCAT('%', #{searchKeyword}, '%') OR CU.TELNO LIKE CONCAT('%', #{searchKeyword}, '%'))
+    </sql>
+
+    <select id="selectSearchMemberCount" parameterType="gu.common.SearchVO" resultType="Integer" >
+        SELECT COUNT(*)
+          FROM COM_USER CU
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO AND CD.DELETEFLAG='N'
+         <include refid="includeMember"/>
+    </select> 
+    
+    <select id="selectSearchMemberList" parameterType="gu.common.SearchVO" resultType="gu.member.UserVO" >
+        SELECT USERNO, USERID, USERNM, PHOTO, DEPTNM, TELNO, WORKEMAIL
+             , (SELECT CODENM FROM COM_CODE WHERE CLASSNO=3 AND CODECD=CU.USERPOS) USERPOSNM
+             , (SELECT GROUP_CONCAT(SD.DEPTNM SEPARATOR ', ') FROM COM_USERDEPT SU INNER JOIN COM_DEPT SD ON SD.DEPTNO=SU.DEPTNO AND SD.DELETEFLAG='N' WHERE SU.USERNO=CU.USERNO) SUBDEPTS
+          FROM COM_USER CU
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO AND CD.DELETEFLAG='N'
+         <include refid="includeMember"/>
+         ORDER BY USERNM, USERNO
+         <include refid="gu.common.CommonMapper.paging"/>
+    </select> 
+
+    <select id="selectMemberForLogin" parameterType="gu.member.LoginVO" resultType="gu.member.UserVO" >
+        SELECT USERNO, USERID, USERNM, USERPW, USERROLE, USERSTATUS, ADMINPERM, PWCHANGE, CAST(PWDATE AS CHAR) PWDATE
+          FROM COM_USER CU
+         WHERE CU.DELETEFLAG='N' 
+           AND CU.USERID = #{userid}
+         ORDER BY USERNO
+         LIMIT 1
+    </select> 
+
+    <!-- 비밀번호를 확인하기 전에 실패 횟수를 먼저 늘린다(동시에 여러 번 시도하는 것도 막는다). 잠긴 계정이면 0건 -->
+    <update id="updateLoginTry" parameterType="String">
+        UPDATE COM_USER
+           SET LOGINFAIL=IF(LOGINFAIL>=5, 1, LOGINFAIL+1)
+             , LOCKDATE=IF(LOGINFAIL>=5, NOW(), NULL)
+         WHERE USERNO=#{userno}
+           AND NOT (LOGINFAIL>=5 AND LOCKDATE IS NOT NULL AND LOCKDATE > DATE_SUB(NOW(), INTERVAL 10 MINUTE))
+    </update>
+
+    <update id="updateLoginSuccess" parameterType="String">
+        UPDATE COM_USER SET LOGINFAIL=0, LOCKDATE=NULL WHERE USERNO=#{userno}
+    </update>
+
+    <!-- 이전 방식(SHA-256)으로 저장한 비밀번호를 새 방식으로 바꾼다 -->
+    <update id="updatePasswordHash" parameterType="gu.common.Field3VO">
+        UPDATE COM_USER SET USERPW=#{field2} WHERE USERNO=#{field1}
+    </update>
+
+    <select id="selectPasswordHash" parameterType="String" resultType="String">
+        SELECT USERPW FROM COM_USER WHERE DELETEFLAG='N' AND USERNO=#{userno}
+    </select>
+
+    <!-- 2단계 인증 -->
+    <select id="selectOtpSecret" parameterType="String" resultType="String">
+        SELECT OTPSECRET FROM COM_USER WHERE DELETEFLAG='N' AND USERNO=#{userno}
+    </select>
+
+    <!-- 한 번 사용한 인증번호는 다시 사용할 수 없다 -->
+    <update id="updateOtpUsed" parameterType="gu.common.Field3VO">
+        UPDATE COM_USER SET OTPLAST=#{field2} WHERE USERNO=#{field1} AND OTPLAST &lt; #{field2}
+    </update>
+
+    <!-- 등록. 이미 등록된 계정이면 0건 -->
+    <update id="updateOtpSecret" parameterType="gu.common.Field3VO">
+        UPDATE COM_USER SET OTPSECRET=#{field2}, OTPLAST=#{field3} WHERE USERNO=#{field1} AND OTPSECRET IS NULL
+    </update>
+
+    <update id="deleteOtpSecret" parameterType="String">
+        UPDATE COM_USER SET OTPSECRET=NULL, OTPLAST=0 WHERE USERNO=#{userno}
+    </update>
+
+    
+    <!-- 요청마다 계정 상태와 권한을 확인 -->
+    <select id="selectMemberForSession" parameterType="String" resultType="gu.member.UserVO" >
+        SELECT USERNO, USERID, USERNM, USERROLE, USERSTATUS, ADMINPERM, PWCHANGE, DEPTNO, CAST(PWDATE AS CHAR) PWDATE
+             , IF(OTPSECRET IS NULL, 'N', 'Y') OTPYN
+          FROM COM_USER
+         WHERE DELETEFLAG='N' AND USERNO=#{userno}
+    </select>
+
+    <!-- 데모 계정 전환: 관리자 권한을 받은 데모 계정은 제외 -->
+    <select id="selectDemoUserList" resultType="gu.member.UserVO" >
+        SELECT USERNO, USERID, USERNM, DEPTNM, CODENM USERPOSNM, USERROLE, USERSTATUS, CAST(PWDATE AS CHAR) PWDATE
+          FROM COM_USER CU
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+          LEFT OUTER JOIN COM_CODE CC ON CC.CODECD=CU.USERPOS AND CC.CLASSNO=3
+         WHERE CU.DELETEFLAG='N' AND USERSTATUS='A' AND USERROLE!='A' AND IFNULL(ADMINPERM, '')='' AND USERID LIKE 'demo\_emp\_%'
+         ORDER BY LENGTH(USERID), USERID
+    </select>
+
+    <select id="selectActiveUsernos" parameterType="list" resultType="String" >
+        SELECT USERNO
+          FROM COM_USER
+         WHERE DELETEFLAG='N' AND USERSTATUS='A' AND USERNO IN
+         <foreach item="item" collection="list" separator="," open="(" close=")">#{item}</foreach>
+    </select> 
+
+    <insert id="insertLogIn" parameterType="String">
+    	INSERT INTO COM_LOGINOUT (USERNO, LTYPE, LDATE)
+    	 	              VALUES (#{userno}, 'I', NOW() );
+    </insert>
+
+    <insert id="insertLogOut" parameterType="String">
+    	INSERT INTO COM_LOGINOUT (USERNO, LTYPE, LDATE)
+    	 	              VALUES (#{userno}, 'O', NOW() );
+    </insert>
+    
+</mapper>
+

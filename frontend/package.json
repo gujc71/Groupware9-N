@@ -1,0 +1,41 @@
+{
+  "name": "groupware9-frontend",
+  "private": true,
+  "type": "module",
+  "description": "화면에서 쓰는 외부 라이브러리의 버전 관리와 번들. npm run build의 결과는 src/main/webapp에 저장되며 git에 함께 올린다.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test",
+    "lint": "cd ../src/main/webapp && eslint -c ../../../frontend/eslint.config.js --no-inline-config js css/sb-admin/sb-admin-2.js WEB-INF"
+  },
+  "dependencies": {
+    "@fortawesome/fontawesome-free": "7.3.1",
+    "@lexical/code": "0.54.0",
+    "@lexical/code-prism": "0.54.0",
+    "@lexical/history": "0.54.0",
+    "@lexical/html": "0.54.0",
+    "@lexical/link": "0.54.0",
+    "@lexical/list": "0.54.0",
+    "@lexical/rich-text": "0.54.0",
+    "@lexical/selection": "0.54.0",
+    "@lexical/table": "0.54.0",
+    "@lexical/utils": "0.54.0",
+    "bootstrap": "5.3.9",
+    "chart.js": "4.6.4",
+    "dexie": "4.4.7",
+    "dompurify": "3.5.2",
+    "lexical": "0.54.0",
+    "postal-mime": "4.3.1",
+    "prismjs": "1.30.0",
+    "wunderbaum": "0.15.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "vite": "8.4.6"
+  }
+}

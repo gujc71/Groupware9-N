@@ -1,0 +1,6 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 데모 데이터 포함 여부. 데모 계정이 있을 때만 표시한다. form 안에서 include한다 --%>
+            	<c:if test="${hasDemo}">
+            		<input type="hidden" name="_demo" value="on">
+            		<label class="form-check mb-0" title="${t['데모 계정(demo_emp_)과 데모 자원의 자료를 통계에 넣습니다.']}"><input type="checkbox" class="form-check-input" name="demo" value="true" data-onchange="fn_submit(this.form)" <c:if test="${searchVO.demo}">checked</c:if>> ${t['데모 데이터 포함']}</label>
+            	</c:if>

@@ -1,0 +1,34 @@
+<%@ page pageEncoding="UTF-8"%>
+<%@ taglib prefix="c" uri="jakarta.tags.core"%>
+<%@ taglib prefix="s" uri="http://www.springframework.org/tags"%>
+<%-- 모든 화면의 공통 head. 화면별로 필요한 CSS/JS는 include 다음에 추가한다. ui: 화면 설정(gu.admin.ui.UiVO) --%>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title><c:out value="${ui.name}"><s:message code="common.pageTitle"/></c:out></title>
+    <link rel="icon" type="image/png" href="<c:choose><c:when test="${empty ui.favicon}">images/favicon.png</c:when><c:otherwise>siteImage?type=favicon&amp;v=<c:out value="${ui.favicon}"/></c:otherwise></c:choose>">
+    <link rel="manifest" href="manifest.json">
+    <link href="${asset['css/sb-admin/bootstrap.min.css']}" rel="stylesheet">
+    <link href="${asset['css/fontawesome/css/all.min.css']}" rel="stylesheet">
+    <link href="${asset['css/sb-admin/sb-admin-2.css']}" rel="stylesheet">
+    <style id="uiTheme">${ui.css}</style>
+    <c:if test="${ui.menuTheme=='dark'}"><script nonce="${cspNonce}">
+        document.documentElement.dataset.bsTheme = "dark";
+        // 인쇄할 때는 본문(htmlBody.jspf)까지 밝은 색으로
+        ["beforeprint", "afterprint"].forEach(function(type) {
+            window.addEventListener(type, function() {
+                const theme = type === "beforeprint" ? "print" : "dark";
+                document.documentElement.dataset.bsTheme = theme;
+                document.querySelectorAll("iframe.htmlBody").forEach(function(frame) {
+                    if (frame.contentDocument) frame.contentDocument.documentElement.dataset.bsTheme = theme;
+                });
+            });
+        });
+    </script></c:if>
+
+    <script src="${asset['css/sb-admin/bootstrap.bundle.min.js']}"></script>
+    <script src="${asset['css/sb-admin/sb-admin-2.js']}"></script>
+    <c:if test="${t.lang=='en'}"><script src="${asset['js/lang_en.js']}"></script></c:if>
+    <script nonce="${cspNonce}" src="${asset['js/groupware.js']}"></script>
+    <script src="${asset['js/module.js']}"></script>
+    <script nonce="${cspNonce}">if (fn_isLayer()) fn_initLayer();</script>

@@ -1,0 +1,16 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 첫 화면의 카드: 참여 프로젝트 --%>
+<div class="card">
+    <div class="card-header"><i class="fa fa-diagram-project fa-fw"></i> ${t['참여 프로젝트']}</div>
+    <div class="card-body">
+        <c:if test="${empty projectList}"><div class="text-muted">${t['참여 중인 프로젝트가 없습니다.']}</div></c:if>
+        <c:forEach var="project" items="${projectList}">
+            <c:set var="prstatus" value="${project.prstatus}" scope="request"/>
+            <div class="listBody">
+                <div class="listTitle" title="<c:out value="${project.prtitle}"/>"><a href="projectRead?prno=<c:out value="${project.prno}"/>"><c:out value="${project.prtitle}"/></a></div>
+                <div class="listHiddenField field60"><c:out value="${project.donecnt}"/> / <c:out value="${project.taskcnt}"/></div>
+                <div class="listHiddenField field100"><jsp:include page="../project/ProjectStatus.jsp"/></div>
+            </div>
+        </c:forEach>
+    </div>
+</div>

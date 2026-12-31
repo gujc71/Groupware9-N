@@ -1,0 +1,361 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.board.BoardMapper">
+
+    <select id="selectUsedBoardGroupList" resultType="gu.admin.board.BoardGroupVO">
+        SELECT BGNO, BGNAME, BGUSED, BGREPLY, BGREADONLY, BGNOTICE, BGDEPT
+          FROM TBL_BOARDGROUP
+         WHERE BGDELETEFLAG='N' AND BGUSED='Y'
+         ORDER BY BGNO
+    </select>
+
+
+    <!-- 조회할 수 있는 지정 게시판(BGDEPT='S'). 부서로 지정하면 하위 부서와 겸직 부서의 사용자도 볼 수 있다. userno가 필요 -->
+    <sql id="allowedGroups">(SELECT BGNO FROM TBL_BOARDAUTH WHERE BATYPE='U' AND BATARGET=#{userno}
+          UNION
+         SELECT BGNO FROM TBL_BOARDAUTH
+          WHERE BATYPE='D' AND BATARGET IN (
+              WITH RECURSIVE UP AS (
+                  SELECT DEPTNO FROM <include refid="gu.common.CommonMapper.myDepts"/> MD
+                   UNION
+                  SELECT CD.PARENTNO FROM COM_DEPT CD INNER JOIN UP ON UP.DEPTNO=CD.DEPTNO WHERE CD.PARENTNO IS NOT NULL
+              ) SELECT DEPTNO FROM UP))</sql>
+
+    <!-- 게시판의 조회 권한. Y: 작성자와 같은 부서, S: 지정한 부서와 사용자. 관리자는 모두 볼 수 있다. TB, TBG, userno가 필요 -->
+    <sql id="boardGroupAuth">
+        AND (TBG.BGDEPT='N' OR EXISTS (SELECT 1 FROM COM_USER WHERE USERNO=#{userno} AND USERROLE='A')
+             OR (TBG.BGDEPT='Y' AND TB.DEPTNO IN <include refid="gu.common.CommonMapper.myDepts"/>)
+             OR (TBG.BGDEPT='S' AND TBG.BGNO IN <include refid="gu.board.BoardMapper.allowedGroups"/>))
+    </sql>
+
+    <!-- 목록과 알림: 예약 시각이 되지 않은 글은 빼고, 볼 수 있는 게시판의 글만.
+         임시저장한 글(BRDTEMP='Y')은 작성자의 임시저장 목록에만 있다 -->
+    <sql id="boardDeptAuth">
+        AND TB.BRDTEMP='N' AND (TB.OPENDATE IS NULL OR TB.OPENDATE&lt;=NOW())
+        <include refid="gu.board.BoardMapper.boardGroupAuth"/>
+    </sql>
+
+    <!-- 글 하나: 작성자는 게시하기 전(예약, 임시저장)에도 볼 수 있다 -->
+    <sql id="boardOneAuth">
+        AND (TB.USERNO=#{userno} OR (TB.BRDTEMP='N' AND (TB.OPENDATE IS NULL OR TB.OPENDATE&lt;=NOW())))
+        <include refid="gu.board.BoardMapper.boardGroupAuth"/>
+    </sql>
+
+    <sql id="noticePeriod">
+        AND (TB.NOTICESTART IS NULL OR TB.NOTICESTART&lt;=CURDATE()) AND (TB.NOTICEEND IS NULL OR TB.NOTICEEND&gt;=CURDATE())
+    </sql>
+
+    <!-- 볼 수 없는 지정 게시판. 메뉴와 게시판 선택에서 뺀다 -->
+    <select id="selectHiddenGroupList" parameterType="String" resultType="String">
+        SELECT BGNO FROM TBL_BOARDGROUP
+         WHERE BGDEPT='S' AND BGDELETEFLAG='N'
+           AND NOT EXISTS (SELECT 1 FROM COM_USER WHERE USERNO=#{userno} AND USERROLE='A')
+           AND BGNO NOT IN <include refid="gu.board.BoardMapper.allowedGroups"/>
+    </select>
+
+    <sql id="includeBoard">
+        WHERE BRDDELETEFLAG='N' AND TBG.BGDELETEFLAG='N' AND TBG.BGUSED='Y'
+        <include refid="boardDeptAuth"/>
+        <if test="bgno!=null and bgno!=''">
+            AND TB.BGNO=#{bgno}
+        </if>  
+        <if test="searchKeyword!=null and searchKeyword!='' and searchType!=''">
+            <foreach item="item" index="index" collection="searchTypeArr" separator=" OR " open="AND (" close=")">
+                 ${item} LIKE CONCAT('%', #{searchKeyword},'%' )
+            </foreach>
+        </if>               
+    </sql>
+
+    <select id="selectBoardCount" resultType="Integer" parameterType="gu.board.BoardSearchVO">
+        SELECT COUNT(*)
+          FROM TBL_BOARD TB
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+         INNER JOIN COM_USER CU ON TB.USERNO=CU.USERNO
+         <include refid="includeBoard"/>
+    </select> 
+    
+    <select id="selectBoardList" resultType="gu.board.BoardVO" parameterType="gu.board.BoardSearchVO">
+        SELECT BRDNO, BRDTITLE, DATE_FORMAT(BRDDATE,'%Y-%m-%d') BRDDATE, BRDLIKE
+             , TB.USERNO, USERNM BRDWRITER, BGNAME, TB.BGNO
+             , BRDMUST, (SELECT COUNT(*) FROM TBL_BOARDREAD WHERE BRDNO=TB.BRDNO AND USERNO=#{userno}) MYREAD
+             , (SELECT COUNT(*) FROM TBL_BOARDREAD WHERE BRDNO=TB.BRDNO) BRDHIT
+             , (SELECT COUNT(*) FROM TBL_BOARDFILE WHERE BRDNO=TB.BRDNO) FILECNT
+             , (SELECT COUNT(*) FROM TBL_BOARDREPLY WHERE BRDNO=TB.BRDNO AND REDELETEFLAG='N') REPLYCNT
+          FROM TBL_BOARD TB
+         INNER JOIN COM_USER CU ON TB.USERNO=CU.USERNO
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+         <include refid="includeBoard"/>
+         ORDER BY BRDDATE DESC, BRDNO DESC 
+         <include refid="gu.common.CommonMapper.paging"/>
+    </select> 
+
+    <select id="selectNoticeList" resultType="gu.board.BoardVO" parameterType="gu.board.BoardSearchVO">
+        SELECT BRDNO, BRDTITLE, DATE_FORMAT(BRDDATE,'%Y-%m-%d') BRDDATE, BRDNOTICE, BRDLIKE
+             , TB.USERNO, USERNM BRDWRITER, BGNAME, TB.BGNO
+             , BRDMUST, (SELECT COUNT(*) FROM TBL_BOARDREAD WHERE BRDNO=TB.BRDNO AND USERNO=#{userno}) MYREAD
+             , (SELECT COUNT(*) FROM TBL_BOARDREAD WHERE BRDNO=TB.BRDNO) BRDHIT
+             , (SELECT COUNT(*) FROM TBL_BOARDFILE WHERE BRDNO=TB.BRDNO) FILECNT
+             , (SELECT COUNT(*) FROM TBL_BOARDREPLY WHERE BRDNO=TB.BRDNO AND REDELETEFLAG='N') REPLYCNT
+          FROM TBL_BOARD TB
+         INNER JOIN COM_USER CU ON TB.USERNO=CU.USERNO
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+         WHERE BRDDELETEFLAG='N' AND BRDNOTICE='Y' AND TBG.BGDELETEFLAG='N' AND TBG.BGUSED='Y'
+         <include refid="boardDeptAuth"/>
+         <include refid="noticePeriod"/>
+        <if test="bgno!=null and bgno!=''">
+            AND TB.BGNO=#{bgno}
+        </if>  
+         ORDER BY BRDDATE DESC, BRDNO DESC 
+         LIMIT 3
+    </select> 
+        
+    <insert id="insertBoard" parameterType="gu.board.BoardVO" useGeneratedKeys="true" keyProperty="brdno">
+        INSERT INTO TBL_BOARD(BGNO, BRDTITLE, USERNO, BRDMEMO, BRDNOTICE, BRDDATE, BRDDELETEFLAG, LASTDATE, LASTUSERNO, OPENDATE, NOTICESTART, NOTICEEND, BRDMUST, BRDTEMP, DEPTNO)
+        VALUES (#{bgno}, #{brdtitle}, #{userno}, #{brdmemo}, #{brdnotice}, IFNULL(#{opendate}, NOW()), 'N', NOW(), #{userno}
+              , #{opendate}, #{noticestart}, #{noticeend}, IFNULL(#{brdmust}, 'N'), IFNULL(#{brdtemp}, 'N')
+              , (SELECT DEPTNO FROM COM_USER WHERE USERNO=#{userno}) )
+    </insert>
+    
+    <update id="updateBoard" parameterType="gu.board.BoardVO">
+        UPDATE TBL_BOARD
+           SET BRDTITLE=#{brdtitle}
+             , BRDMEMO=#{brdmemo} 
+             , BRDNOTICE=#{brdnotice}
+             , NOTICESTART=#{noticestart}, NOTICEEND=#{noticeend}
+             , BRDMUST=IF(#{brdmust}='Y', IF(BRDMUST='S', 'S', 'Y'), 'N')
+             <!-- 게시하기 전이면 게시 일시를 바꿀 수 있고, 임시저장한 글은 게시판도 바꿀 수 있다. 대입한 값이 다음 식에 쓰이므로 순서를 지킨다. -->
+             , BGNO=IF(BRDTEMP='Y', #{bgno}, BGNO)
+             , BRDDATE=IF(BRDTEMP='Y' OR OPENDATE>NOW(), IFNULL(#{opendate}, NOW()), BRDDATE)
+             , OPENDATE=IF(BRDTEMP='Y' OR OPENDATE>NOW(), #{opendate}, OPENDATE)
+             <!-- 게시한 글은 임시저장으로 되돌릴 수 없다 -->
+             , BRDTEMP=IF(BRDTEMP='Y', IFNULL(#{brdtemp}, 'N'), 'N')
+             , LASTDATE=NOW()
+             , LASTUSERNO=#{userno}
+         WHERE BRDDELETEFLAG='N'
+           AND BRDNO=#{brdno}
+    </update> 
+        
+    <!-- 조회수(BRDHIT)는 지금 읽는 사용자를 포함한 수. 읽음 처리(updateBoardRead) 후 다시 조회하지 않아도 된다. -->
+    <select id="selectBoardOne" parameterType="gu.common.Field3VO" resultType="gu.board.BoardVO">
+        <bind name="userno" value="field2"/>
+        SELECT TB.BGNO, BRDNO, BRDTITLE, USERNM BRDWRITER, BRDMEMO, BRDNOTICE, BRDLIKE
+             , DATE_FORMAT(BRDDATE,'%Y-%m-%d') BRDDATE, TB.USERNO, BRDMUST, BRDTEMP, NOTICESTART, NOTICEEND
+             , DATE_FORMAT(IF(OPENDATE>NOW(), OPENDATE, NULL), '%Y-%m-%dT%H:%i') OPENDATE
+             , (SELECT COUNT(*) FROM TBL_BOARDREAD WHERE BRDNO=TB.BRDNO AND USERNO!=#{field2}) + 1 BRDHIT
+             , (SELECT 1 FROM TBL_BOARDLIKE WHERE BRDNO=TB.BRDNO AND USERNO=#{field2} LIMIT 1) BRDLIKECHK
+          FROM TBL_BOARD TB
+         INNER JOIN COM_USER CU ON TB.USERNO=CU.USERNO
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+         WHERE BRDDELETEFLAG='N'
+           AND BRDNO=#{field1}
+         <include refid="boardOneAuth"/>
+    </select> 
+    
+    <!-- 내가 예약한 글 -->
+    <select id="selectBoardReserveList" parameterType="String" resultType="gu.board.BoardVO">
+        SELECT BRDNO, TB.BGNO, BGNAME, BRDTITLE, DATE_FORMAT(OPENDATE, '%Y-%m-%d %H:%i') OPENDATE, DATE_FORMAT(LASTDATE, '%Y-%m-%d %H:%i') BRDDATE
+          FROM TBL_BOARD TB
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+         WHERE BRDDELETEFLAG='N' AND TB.USERNO=#{userno} AND BRDTEMP='N' AND OPENDATE>NOW()
+         ORDER BY TB.OPENDATE, BRDNO
+    </select>
+
+    <!-- 내가 임시저장한 글 -->
+    <select id="selectBoardTempList" parameterType="String" resultType="gu.board.BoardVO">
+        SELECT BRDNO, TB.BGNO, BGNAME, BRDTITLE, DATE_FORMAT(LASTDATE, '%Y-%m-%d %H:%i') BRDDATE
+          FROM TBL_BOARD TB
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+         WHERE BRDDELETEFLAG='N' AND TB.USERNO=#{userno} AND BRDTEMP='Y'
+         ORDER BY LASTDATE DESC, BRDNO DESC
+    </select>
+
+    <!-- 게시된 필독 글 중 아직 알리지 않은 것 -->
+    <select id="selectBoardMustList" resultType="gu.board.BoardVO">
+        SELECT BRDNO, TB.BGNO, BRDTITLE, TB.USERNO
+          FROM TBL_BOARD TB
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO AND TBG.BGDELETEFLAG='N' AND TBG.BGUSED='Y'
+         WHERE BRDMUST='Y' AND BRDDELETEFLAG='N' AND BRDTEMP='N' AND (OPENDATE IS NULL OR OPENDATE&lt;=NOW())
+    </select>
+
+    <update id="updateBoardMustDone" parameterType="String">
+        UPDATE TBL_BOARD SET BRDMUST='S' WHERE BRDNO=#{brdno} AND BRDMUST='Y'
+    </update>
+
+    <!-- 글을 읽어야 하는 사용자와 읽은 일시(FIELD3). 작성자는 뺀다. boardGroupAuth와 같은 조건이지만 관리자라는 이유로는 포함하지 않는다 -->
+    <select id="selectBoardReaderList" parameterType="String" resultType="gu.common.Field3VO">
+        WITH RECURSIVE DN AS (
+            SELECT BATARGET DEPTNO FROM TBL_BOARDAUTH WHERE BATYPE='D' AND BGNO=(SELECT BGNO FROM TBL_BOARD WHERE BRDNO=#{brdno})
+             UNION
+            SELECT CD.DEPTNO FROM COM_DEPT CD INNER JOIN DN ON DN.DEPTNO=CD.PARENTNO
+        )
+        SELECT CU.USERNO FIELD1, CONCAT_WS(' ', CU.USERNM, DEPTNM) FIELD2, DATE_FORMAT(TBR.READDATE, '%Y-%m-%d %H:%i') FIELD3
+          FROM TBL_BOARD TB
+         INNER JOIN TBL_BOARDGROUP TBG ON TBG.BGNO=TB.BGNO
+         INNER JOIN COM_USER CU ON CU.DELETEFLAG='N' AND CU.USERSTATUS='A' AND CU.USERNO!=TB.USERNO
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+          LEFT OUTER JOIN TBL_BOARDREAD TBR ON TBR.BRDNO=TB.BRDNO AND TBR.USERNO=CU.USERNO
+         WHERE TB.BRDNO=#{brdno}
+           AND (TBG.BGDEPT='N'
+                OR (TBG.BGDEPT='Y' AND (CU.DEPTNO=TB.DEPTNO OR EXISTS (SELECT 1 FROM COM_USERDEPT WHERE USERNO=CU.USERNO AND DEPTNO=TB.DEPTNO)))
+                OR (TBG.BGDEPT='S' AND (EXISTS (SELECT 1 FROM TBL_BOARDAUTH WHERE BGNO=TB.BGNO AND BATYPE='U' AND BATARGET=CU.USERNO)
+                                        OR CU.DEPTNO IN (SELECT DEPTNO FROM DN)
+                                        OR EXISTS (SELECT 1 FROM COM_USERDEPT WHERE USERNO=CU.USERNO AND DEPTNO IN (SELECT DEPTNO FROM DN)))))
+         ORDER BY TBR.READDATE IS NOT NULL, CD.SORTNO, DEPTNM, CU.USERNM
+    </select>
+
+    <!-- 댓글을 알릴 사람: 글쓴이와 댓글을 쓴 사람 -->
+    <select id="selectBoardReplyUsers" parameterType="String" resultType="String">
+        SELECT USERNO FROM TBL_BOARD WHERE BRDNO=#{brdno}
+         UNION
+        SELECT USERNO FROM TBL_BOARDREPLY WHERE BRDNO=#{brdno} AND REDELETEFLAG='N'
+    </select>
+
+    <select id="selectBoardAuth" parameterType="gu.board.BoardVO" resultType="String">
+        SELECT BRDNO
+          FROM TBL_BOARD
+         WHERE BRDDELETEFLAG='N'
+           AND BRDNO=#{brdno} AND USERNO=#{userno}
+    </select> 
+
+    <update id="updateBoardRead" parameterType="gu.common.Field3VO"> 
+        INSERT INTO TBL_BOARDREAD(BRDNO, USERNO, READDATE)
+                 VALUES (#{field1}, #{field2}, NOW())
+                     ON DUPLICATE KEY UPDATE READDATE=NOW();
+    </update> 
+
+    <select id="selectBoardLock" parameterType="String" resultType="String">SELECT BRDNO FROM TBL_BOARD WHERE BRDNO=#{brdno} FOR UPDATE</select>
+
+    <insert id="insertBoardLike" parameterType="gu.common.Field3VO"> 
+        INSERT IGNORE INTO TBL_BOARDLIKE(BRDNO, USERNO, BLDATE)
+        SELECT #{field1}, #{field2}, NOW()
+          FROM DUAL
+         WHERE NOT EXISTS (SELECT 1 FROM TBL_BOARDLIKE WHERE BRDNO=#{field1} AND USERNO=#{field2})
+    </insert> 
+
+    <insert id="updateBoardLikeCount" parameterType="gu.common.Field3VO"> 
+        UPDATE TBL_BOARD
+           SET BRDLIKE = BRDLIKE + 1 
+         WHERE BRDNO=#{field1}
+    </insert> 
+
+    <delete id="deleteBoardOne" parameterType="gu.board.BoardVO">
+        UPDATE TBL_BOARD
+           SET BRDDELETEFLAG='Y'
+             , LASTDATE=NOW()
+             , LASTUSERNO=#{userno}
+         WHERE BRDNO=#{brdno}
+    </delete> 
+    
+    <!-- =============================================================================== -->
+    <select id="selectBoardFileList" resultType="gu.common.FileVO" parameterType="String">
+        SELECT FILENO, FILENAME, REALNAME, FILESIZE
+          FROM TBL_BOARDFILE
+         WHERE BRDNO=#{brdno}
+         ORDER BY FILENO DESC 
+    </select> 
+
+    <insert id="insertBoardFile" parameterType="gu.common.FileVO" >
+        INSERT INTO TBL_BOARDFILE (BRDNO, FILENAME, REALNAME, FILESIZE)
+        VALUES (#{parentPK}, #{filename}, #{realname}, #{filesize})
+    </insert>
+    <delete id="deleteBoardFile" parameterType="hashmap"> 
+        DELETE 
+          FROM TBL_BOARDFILE
+         WHERE BRDNO=#{brdno} AND FILENO IN (
+              <foreach item="item" index="index" collection="fileno" separator=",">
+                     #{item}
+              </foreach>  
+        )             
+    </delete> 
+
+    <!-- =============================================================================== -->
+    <select id="selectBoardReplyList" resultType="gu.board.BoardReplyVO" parameterType="String">
+        SELECT BRDNO, RENO, USERNM REWRITER, REDELETEFLAG, REMEMO, DATE_FORMAT(REDATE, '%Y-%m-%d %H:%i') REDATE
+             , REPARENT, REDEPTH, REORDER, TBR.USERNO, CU.PHOTO
+          FROM TBL_BOARDREPLY TBR
+         INNER JOIN COM_USER CU ON TBR.USERNO=CU.USERNO
+         WHERE BRDNO=#{brdno} AND REDELETEFLAG='N'
+         ORDER BY REORDER
+    </select>
+        
+    <insert id="insertBoardReply" parameterType="gu.board.BoardReplyVO" useGeneratedKeys="true" keyProperty="reno">
+        INSERT INTO TBL_BOARDREPLY(BRDNO, USERNO, REDELETEFLAG, REMEMO, REDATE, LASTDATE, LASTUSERNO, REORDER, REPARENT, REDEPTH)
+        VALUES (#{brdno}, #{userno}, 'N', #{rememo}, NOW(), NOW(), #{userno}, #{reorder}, #{reparent}, #{redepth})
+    </insert>
+
+    <update id="updateBoardReplyRoot" parameterType="String">
+        UPDATE TBL_BOARDREPLY
+           SET REPARENT=RENO
+         WHERE RENO=#{reno}
+    </update>
+
+    <select id="selectBoardReplyOne" resultType="gu.board.BoardReplyVO" parameterType="String">
+        SELECT BRDNO, RENO, USERNM REWRITER, REDELETEFLAG, REMEMO, DATE_FORMAT(REDATE, '%Y-%m-%d %H:%i') REDATE
+             , REPARENT, REDEPTH, REORDER, TBR.USERNO, CU.PHOTO
+          FROM TBL_BOARDREPLY TBR
+         INNER JOIN COM_USER CU ON TBR.USERNO=CU.USERNO
+         WHERE REDELETEFLAG='N' AND RENO=#{reno}  
+    </select>
+
+    <!-- REORDER: 부모 댓글과 그 아래 모든 답글 중 마지막 순서. 새 답글은 그 다음에 넣는다 -->
+    <select id="selectBoardReplyParent" resultType="gu.board.BoardReplyVO" parameterType="String">
+        SELECT BRDNO, REDEPTH+1 REDEPTH
+             , COALESCE((SELECT MIN(RN.REORDER) - 1 FROM TBL_BOARDREPLY RN
+                          WHERE RN.BRDNO=TB.BRDNO AND RN.REDELETEFLAG='N' AND RN.REORDER>TB.REORDER AND RN.REDEPTH&lt;=TB.REDEPTH)
+                      , (SELECT MAX(RM.REORDER) FROM TBL_BOARDREPLY RM WHERE RM.BRDNO=TB.BRDNO AND RM.REDELETEFLAG='N')
+                      , TB.REORDER) REORDER
+          FROM TBL_BOARDREPLY TB
+         WHERE RENO=#{reparent}
+    </select>
+ 
+    <update id="updateBoardReplyOrder" parameterType="gu.board.BoardReplyVO"> 
+        UPDATE TBL_BOARDREPLY
+           SET REORDER = REORDER + 1 
+         WHERE BRDNO=#{brdno} AND REORDER>#{reorder}       
+    </update> 
+
+    <select id="selectBoardReplyMaxOrder" resultType="Integer" parameterType="String">
+        SELECT IFNULL(MAX(REORDER),0)+1
+          FROM TBL_BOARDREPLY
+         WHERE BRDNO=#{brdno}
+    </select> 
+
+    <select id="selectBoardReplyChild" resultType="Integer" parameterType="String">
+        SELECT COUNT(*)
+          FROM TBL_BOARDREPLY
+         WHERE REPARENT=#{reparent} AND RENO!=#{reparent} AND REDELETEFLAG='N'
+    </select>
+
+    <select id="selectBoardReplyAuth" parameterType="gu.board.BoardReplyVO" resultType="String">
+        SELECT RENO
+          FROM TBL_BOARDREPLY
+         WHERE REDELETEFLAG='N'
+           AND RENO=#{reno} AND USERNO=#{userno}
+    </select> 
+    
+    <update id="deleteBoardReply" parameterType="gu.board.BoardReplyVO"> 
+        UPDATE TBL_BOARDREPLY
+           SET REDELETEFLAG='Y' 
+             , LASTDATE=NOW()
+             , LASTUSERNO=#{userno}
+         WHERE RENO=#{reno}       
+    </update>
+     
+    <update id="updateBoardReplyOrderOnDelete" parameterType="gu.board.BoardReplyVO"> 
+        UPDATE TBL_BOARDREPLY TBR1
+         INNER JOIN TBL_BOARDREPLY TBR2 ON TBR2.BRDNO=TBR1.BRDNO AND TBR1.REORDER >TBR2.REORDER AND TBR1.REDELETEFLAG='N'
+           SET TBR1.REORDER = TBR1.REORDER - 1 
+         WHERE TBR2.RENO=#{reno} 
+    </update>
+     
+    <update id="updateBoardReply" parameterType="gu.board.BoardReplyVO">
+        UPDATE TBL_BOARDREPLY
+           SET REMEMO=#{rememo} 
+             , LASTDATE=NOW()
+             , LASTUSERNO=#{userno}
+         WHERE RENO=#{reno}
+    </update> 
+         
+</mapper>
+

@@ -1,0 +1,37 @@
+# 실행: .env 파일에 DB_PASSWORD와 DB_ROOT_PASSWORD를 적고 docker compose up -d --build → http://localhost:8080/groupware9/
+services:
+  app:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      DB_URL: jdbc:mariadb://db/groupware9?sslMode=disable
+      DB_USERNAME: groupware9
+      DB_PASSWORD: ${DB_PASSWORD:?.env에 DB_PASSWORD를 적으세요}
+      DB_MIGRATE: "true"
+    volumes:
+      - files:/home/gujc/workspace/fileupload
+      - secret:/home/groupware/.groupware9
+    depends_on:
+      db: {condition: service_healthy}
+    restart: unless-stopped
+  db:
+    image: mariadb:10.6
+    # SQL이 테이블 이름의 대소문자를 구분하지 않으므로 리눅스에서는 이 옵션이 있어야 한다. DB를 만든 뒤에는 바꿀 수 없다.
+    command: --lower-case-table-names=1 --character-set-server=utf8mb4
+    environment:
+      TZ: Asia/Seoul
+      MARIADB_DATABASE: groupware9
+      MARIADB_USER: groupware9
+      MARIADB_PASSWORD: ${DB_PASSWORD:?.env에 DB_PASSWORD를 적으세요}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?.env에 DB_ROOT_PASSWORD를 적으세요}
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+volumes:
+  db:
+  files:
+  secret:

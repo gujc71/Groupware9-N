@@ -1,0 +1,73 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 결재 문서 목록의 표, 페이지, 검색. form1 안에서 include한다. searchVO, listview, typeList가 필요.
+     batch: true면 일괄 승인 버튼(fn_batch)과 체크박스 표시, statusFilter: true면 상태 검색 표시 --%>
+<script src="${asset['js/signField.js']}"></script>
+<script nonce="${cspNonce}">fn_ready(fn_initFieldSearch);</script>
+            <div class="pageToolbar">
+            	<c:if test="${batch and listview.size()>0}"><button type="button" class="btn btn-outline-primary" data-onclick="fn_batch()"><svg class="icon" width="1em" height="1em" aria-hidden="true"><use href="css/icons.svg#check"/></svg> ${t['일괄 승인']}</button></c:if>
+            	<div class="searchBar">
+            		<div class="fieldLine">
+            			<input type="date" class="form-control" style="width:auto" name="fromdate" title="${t['시작일']}" value="<c:out value="${searchVO.fromdate}"/>">
+            			<span>~</span>
+            			<input type="date" class="form-control" style="width:auto" name="todate" title="${t['종료일']}" value="<c:out value="${searchVO.todate}"/>">
+            			<select class="form-select" name="searchDtno" title="${t['양식']}">
+            				<option value="">${t['모든 양식']}</option>
+            				<c:forEach var="type" items="${typeList}"><option value="<c:out value="${type.dtno}"/>" data-fields="<c:out value="${type.dtfields}"/>" <c:if test="${type.dtno==searchVO.searchDtno}">selected</c:if>><c:out value="${type.dttitle}"/></option></c:forEach>
+            			</select>
+            			<select class="form-select" name="searchField" title="${t['입력항목']}" style="display:none"></select>
+            			<span class="fieldLine" id="fieldSearchValue" data-field="<c:out value="${searchVO.searchField}"/>" data-from="<c:out value="${searchVO.searchValue}"/>" data-to="<c:out value="${searchVO.searchValue2}"/>"></span>
+            			<c:if test="${statusFilter}">
+            				<select class="form-select" name="searchStatus" title="${t['상태']}">
+            					<option value="">${t['모든 상태']}</option>
+            					<option value="1" <c:if test="${searchVO.searchStatus=='1'}">selected</c:if>>${t['대기중']}</option>
+            					<option value="2" <c:if test="${searchVO.searchStatus=='2'}">selected</c:if>>${t['심사중']}</option>
+            					<option value="3" <c:if test="${searchVO.searchStatus=='3'}">selected</c:if>>${t['반려']}</option>
+            					<option value="4" <c:if test="${searchVO.searchStatus=='4'}">selected</c:if>>${t['결재 완료']}</option>
+            					<c:if test="${searchVO.searchExt1=='all'}"><option value="D" <c:if test="${searchVO.searchStatus=='D'}">selected</c:if>>${t['삭제됨']}</option></c:if>
+            				</select>
+            				<input type="text" class="form-control" style="width:120px" name="searchDept" maxlength="20" placeholder="${t['기안 부서']}" value="<c:out value="${searchVO.searchDept}"/>">
+            			</c:if>
+            		</div>
+            		<c:set var="searchTypes" scope="request">doctitle=제목;doccontents=내용;SD.DOCNUM=문서번호;usernm=기안자</c:set>
+            		<jsp:include page="../common/searchBox.jsp" />
+            	</div>
+            </div>
+            <div class="card"> 
+            	<div class="card-body">
+					<div class="listHead">
+						<c:if test="${batch}"><div class="field30 textCenter"><input type="checkbox" title="${t['전체 선택']}" data-onclick="fn_checkRows(this, 'doc')"></div></c:if>
+						<div class="listHiddenField field130">${t['문서번호']}</div>
+						<div class="listTitle"><s:message code="crud.crtitle"/></div>
+						<div class="listHiddenField field100">${t['상태']}</div>
+						<div class="listHiddenField field100">${t['기안자']}</div>
+						<div class="listHiddenField field100"><s:message code="crud.crdate"/></div>
+						<div class="listHiddenField field100">${t['종류']}</div>
+					</div>
+					
+					<c:if test="${listview.size()==0}">
+						<div class="listBody listEmpty">${t['결재 문서가 없습니다.']}</div>
+					</c:if>
+					
+					<c:forEach var="listview" items="${listview}" varStatus="status">
+						<c:url var="link" value="signDocRead">
+							<c:param name="docno" value="${listview.docno}" />
+						</c:url>
+					
+						<div class="listBody">
+							<c:if test="${batch}"><div class="field30 textCenter"><input type="checkbox" name="doc" title="${t['선택']}" value="<c:out value="${listview.docno}:${listview.docver}"/>"></div></c:if>
+							<div class="listHiddenField field130 textCenter" title="<c:out value="${listview.docnum}"/>"><c:out value="${listview.docnum}" default="${t['미부여']}"/></div>
+							<div class="listTitle" title="<c:out value="${listview.doctitle}"/>">
+								<a href="${link}" data-onclick="return fn_openLayer(this.href)"><c:out value="${listview.doctitle}"/></a>
+								<c:if test="${listview.filecnt>0}"><i class="fa fa-paperclip fa-fw text-muted" title="${t['첨부파일']}"></i></c:if>
+							</div>
+							<div class="listHiddenField field100 textCenter"><c:out value="${t[listview.docstatus]}"/></div>
+							<div class="listHiddenField field100 textCenter"><c:out value="${listview.usernm}"/></div>
+							<div class="listHiddenField field100 textCenter"><c:out value="${listview.updatedate}"/></div>
+							<div class="listHiddenField field100 textCenter"><c:out value="${listview.dttitle}"/></div>
+							<div class="showField text-muted small"><c:out value="${t[listview.docstatus]}"/> · <c:out value="${listview.usernm}"/> <c:out value="${listview.updatedate}"/> · <c:out value="${listview.dttitle}"/></div>
+						</div>
+					</c:forEach>	
+					
+					    <jsp:include page="../common/paging.jsp" />
+            	</div>    
+            </div>

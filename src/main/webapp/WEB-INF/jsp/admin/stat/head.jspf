@@ -1,0 +1,6 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 통계 화면의 공통 head --%>
+    <%@ include file="/WEB-INF/jsp/common/head.jspf"%>
+    <link href="${asset['css/groupware.css']}" rel="stylesheet">
+    <script src="${asset['js/chart.umd.min.js']}"></script>
+    <script src="${asset['js/stat.js']}"></script>

@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.schedule.ScheduleMapper">
+
+    <!-- 조회 권한: 회사 일정, 같은 부서(겸직 포함)의 부서 일정, 본인 일정, 참석자로 지정된 일정. userno가 필요 -->
+    <sql id="scheduleAuth">
+		AND (SS.SSISOPEN='Y' OR SS.USERNO=#{userno}
+			 OR (SS.SSISOPEN='D' AND SS.DEPTNO IN <include refid="gu.common.CommonMapper.myDepts"/>)
+			 OR SS.SSNO IN (SELECT SSNO FROM SCH_ATTENDEE WHERE USERNO=#{userno}))
+    </sql>
+    <!-- 목록에서는 내가 거절한 일정을 뺀다 -->
+    <sql id="scheduleListAuth">
+		<include refid="gu.schedule.ScheduleMapper.scheduleAuth"/>
+		AND NOT EXISTS (SELECT 1 FROM SCH_ATTENDEE WHERE SSNO=SS.SSNO AND USERNO=#{userno} AND SASTATUS='2')
+    </sql>
+
+    <select id="selectTodayScheduleCount" resultType="Integer" parameterType="String">
+		SELECT COUNT(DISTINCT SS.SSNO)
+		  FROM SCH_DETAIL SD
+		 INNER JOIN SCH_SCHEDULE SS ON SS.SSNO=SD.SSNO
+		 WHERE SDDATE=CURDATE() AND SS.DELETEFLAG='N' AND SS.SSISOPEN IN ('Y','D')
+		 <include refid="scheduleListAuth"/>
+    </select>
+
+    <select id="selectUpcomingScheduleList" resultType="gu.schedule.ScheduleVO" parameterType="String">
+		SELECT SS.SSNO, SSTITLE, CC.CODENM SSTYPE, SSALLDAY, SSPLACE, SSSTARTHOUR, SSSTARTMINUTE, SS.USERNO, USERNM
+			 , DATE_FORMAT(MIN(SDDATE), '%Y-%m-%d') SDDATE
+		  FROM SCH_DETAIL SD
+		 INNER JOIN SCH_SCHEDULE SS ON SS.SSNO=SD.SSNO
+		 INNER JOIN COM_USER CU ON CU.USERNO=SS.USERNO
+		  LEFT OUTER JOIN COM_CODE CC ON CC.CODECD=SS.SSTYPE AND CC.CLASSNO=4
+		 WHERE SDDATE>=CURDATE() AND SS.DELETEFLAG='N'
+		 <include refid="scheduleListAuth"/>
+		 GROUP BY SS.SSNO
+		 ORDER BY MIN(SDDATE), SSSTARTHOUR, SSSTARTMINUTE, SS.SSNO
+		 LIMIT 5
+    </select> 
+
+    <!-- 기간(from ~ to)의 일정. 날짜별로 나누는 것은 ScheduleSvc.selectScheduleByDate -->
+    <select id="selectScheduleListForCalendar" resultType="gu.schedule.ScheduleDetailVO" parameterType="map">
+		SELECT SD.SSNO, SDSEQ, DATE_FORMAT(SDDATE, '%Y-%m-%d') SDDATE, SSTITLE, SS.USERNO, SD.SDHOUR, SD.SDMINUTE, SSTYPE, SSALLDAY
+			 , SSSTARTDATE, SSENDDATE, SSSTARTHOUR, SSSTARTMINUTE, SSENDHOUR, SSENDMINUTE, SSREPEATTYPE, SSPLACE, SA.SASTATUS
+		  FROM SCH_DETAIL SD 
+		 INNER JOIN SCH_SCHEDULE SS ON SS.SSNO=SD.SSNO 
+		  LEFT OUTER JOIN SCH_ATTENDEE SA ON SA.SSNO=SS.SSNO AND SA.USERNO=#{userno}
+		 WHERE SDDATE BETWEEN #{from} AND #{to} AND SS.DELETEFLAG='N'
+		 <include refid="scheduleListAuth"/>
+		 <if test="scope!=null and scope!=''">
+			 AND SS.SSISOPEN=#{scope}
+		 </if>
+         ORDER BY SD.SDDATE, SD.SDHOUR, SD.SDMINUTE, SD.SSNO
+    </select> 
+
+    <!-- 공휴일. SDDATE는 MM-dd -->
+    <select id="selectHolidayList" resultType="gu.schedule.ScheduleDetailVO">
+		SELECT CONCAT(LPAD(SHMONTH, 2, '0'), '-', LPAD(SHDATE, 2, '0')) SDDATE, SHTITLE SSTITLE, SHCOLOR FONTCOLOR, SHYEAR
+		  FROM SCH_HOLIDAY
+		 WHERE DELETEFLAG='N'
+		 ORDER BY SHNO
+    </select> 
+
+    
+    <sql id="includeSchedule">
+        WHERE DELETEFLAG='N'
+    </sql>
+
+    <select id="selectScheduleCount" resultType="Integer" parameterType="gu.common.SearchVO">
+        SELECT COUNT(*)
+          FROM SCH_SCHEDULE TC
+         <include refid="includeSchedule"/>
+    </select> 
+    
+    <select id="selectScheduleList" resultType="gu.schedule.ScheduleVO" parameterType="gu.common.SearchVO">
+        SELECT SSTITLE, SSTYPE, SSSTARTDATE, SSSTARTHOUR, SSSTARTMINUTE, SSENDDATE, SSENDHOUR
+        	 , SSENDMINUTE, SSREPEATTYPE, SSREPEATEND, SSCONTENTS, SSISOPEN, TC.USERNO, USERNM
+          FROM SCH_SCHEDULE TC
+         INNER JOIN COM_USER CU ON TC.USERNO=CU.USERNO
+         <include refid="includeSchedule"/>
+         ORDER BY SSNO DESC
+         <include refid="gu.common.CommonMapper.paging"/>
+    </select> 
+        
+    <insert id="insertSchedule" parameterType="gu.schedule.ScheduleVO" useGeneratedKeys="true" keyProperty="ssno">
+        INSERT INTO SCH_SCHEDULE(SSTITLE, SSTYPE, SSSTARTDATE, SSSTARTHOUR, SSSTARTMINUTE, SSENDDATE, SSENDHOUR, 
+        			SSENDMINUTE, SSREPEATTYPE, SSREPEATOPTION, SSREPEATEND, SSCONTENTS, SSISOPEN, USERNO, SSALLDAY, SSPLACE, SSALARM, DEPTNO, UPDATEDATE, INSERTDATE, DELETEFLAG)
+        VALUES (#{sstitle}, #{sstype}, #{ssstartdate}, #{ssstarthour}, #{ssstartminute}, #{ssenddate}, #{ssendhour}, 
+        		#{ssendminute}, #{ssrepeattype}, #{ssrepeatoption}, #{ssrepeatend}, #{sscontents}, #{ssisopen}, #{userno}, #{ssallday}, #{ssplace}, #{ssalarm}, (SELECT DEPTNO FROM COM_USER WHERE USERNO=#{userno}), NOW(), NOW(), 'N')
+    </insert>
+    
+    <update id="updateSchedule" parameterType="gu.schedule.ScheduleVO">
+        UPDATE SCH_SCHEDULE
+           SET SSTITLE=#{sstitle}, SSTYPE=#{sstype}, SSSTARTDATE=#{ssstartdate}, SSSTARTHOUR=#{ssstarthour}, SSSTARTMINUTE=#{ssstartminute}, SSENDDATE=#{ssenddate}
+             , SSENDHOUR=#{ssendhour}, SSENDMINUTE=#{ssendminute}, SSREPEATTYPE=#{ssrepeattype}, SSREPEATOPTION=#{ssrepeatoption}, SSREPEATEND=#{ssrepeatend}
+             , SSCONTENTS=#{sscontents}, SSISOPEN=#{ssisopen}, SSALLDAY=#{ssallday}, SSPLACE=#{ssplace}, SSALARM=#{ssalarm}, UPDATEDATE=NOW()
+         WHERE SSNO=#{ssno} 
+    </update> 
+
+    <insert id="insertScheduleDetail" parameterType="list" >
+        INSERT INTO SCH_DETAIL(SSNO, SDSEQ, SDDATE, SDHOUR, SDMINUTE, ALARMDATE) VALUES
+        <foreach item="item" collection="list" separator=",">(#{item.ssno}, #{item.sdseq}, #{item.sddate}, #{item.sdhour}, #{item.sdminute}, #{item.fontcolor})</foreach>
+    </insert>
+     
+    <delete id="deleteScheduleDetail" parameterType="String">
+        DELETE
+          FROM SCH_DETAIL
+         WHERE SSNO=#{ssno} 
+    </delete>  
+                
+    <select id="selectScheduleOne" parameterType="gu.schedule.ScheduleVO" resultType="gu.schedule.ScheduleVO">
+        SELECT SSNO, SSTITLE, SSTYPE, SSSTARTDATE, SSSTARTHOUR, SSSTARTMINUTE, SSENDDATE, SSENDHOUR 
+        	 , SSENDMINUTE, SSREPEATTYPE, SSREPEATOPTION, SSREPEATEND, SSCONTENTS, SSISOPEN, SSALLDAY, SSPLACE, SSALARM, TC.USERNO, USERNM
+          FROM SCH_SCHEDULE TC
+         INNER JOIN COM_USER CU ON TC.USERNO=CU.USERNO
+         WHERE TC.DELETEFLAG='N' AND SSNO=#{ssno}
+    </select>  
+
+    <select id="selectScheduleOneForRead" parameterType="gu.schedule.ScheduleVO" resultType="gu.schedule.ScheduleVO">
+        SELECT SSNO, SSTITLE, CC1.CODENM SSTYPE, SS.SSTYPE SSTYPECD, SSSTARTDATE, SSSTARTHOUR, SSSTARTMINUTE, SSENDDATE, SSENDHOUR 
+        	 , SSENDMINUTE, SSREPEATTYPE, CC2.CODENM SSREPEATTYPENM, SSREPEATOPTION, SSALARM, SSREPEATEND, SSCONTENTS, CC3.CODENM SSISOPEN, SSALLDAY, SSPLACE, SS.USERNO, USERNM
+        	 , (SELECT SASTATUS FROM SCH_ATTENDEE WHERE SSNO=SS.SSNO AND USERNO=#{userno}) SASTATUS
+          FROM SCH_SCHEDULE SS
+         INNER JOIN COM_USER CU ON SS.USERNO=CU.USERNO
+         INNER JOIN COM_CODE CC1 ON CC1.CODECD=SS.SSTYPE AND CC1.CLASSNO=4
+         INNER JOIN COM_CODE CC2 ON CC2.CODECD=SS.SSREPEATTYPE AND CC2.CLASSNO=5
+         INNER JOIN COM_CODE CC3 ON CC3.CODECD=SS.SSISOPEN AND CC3.CLASSNO=6
+         WHERE SS.DELETEFLAG='N' AND SSNO=#{ssno}
+         <include refid="gu.schedule.ScheduleMapper.scheduleAuth"/>
+    </select>  
+    
+    <delete id="deleteSchedule">
+        UPDATE SCH_SCHEDULE
+           SET DELETEFLAG='Y'
+         WHERE SSNO=#{ssno} 
+    </delete>  
+
+    <!-- 반복 일정에서 뺀 날짜 -->
+    <select id="selectExceptList" parameterType="String" resultType="String">
+        SELECT DATE_FORMAT(SEDATE, '%Y-%m-%d') FROM SCH_EXCEPT WHERE SSNO=#{ssno}
+    </select>
+
+    <insert id="insertExcept" parameterType="gu.common.Field3VO">
+        INSERT IGNORE INTO SCH_EXCEPT(SSNO, SEDATE) VALUES (#{field1}, #{field2})
+    </insert>
+
+    <delete id="deleteDetailDate" parameterType="gu.common.Field3VO">
+        DELETE FROM SCH_DETAIL WHERE SSNO=#{field1} AND SDDATE=#{field2}
+    </delete>
+
+    <select id="selectDetailCount" parameterType="String" resultType="Integer">
+        SELECT COUNT(*) FROM SCH_DETAIL WHERE SSNO=#{ssno}
+    </select>
+
+    <!-- 참석자 -->
+    <select id="selectAttendeeList" parameterType="String" resultType="gu.schedule.AttendeeVO">
+        SELECT SA.USERNO, USERNM, DEPTNM, SASTATUS
+          FROM SCH_ATTENDEE SA
+         INNER JOIN COM_USER CU ON CU.USERNO=SA.USERNO
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+         WHERE SSNO=#{ssno}
+         ORDER BY USERNM
+    </select>
+
+    <insert id="insertAttendee" parameterType="gu.schedule.AttendeeVO">
+        INSERT IGNORE INTO SCH_ATTENDEE(SSNO, USERNO, SASTATUS)
+        SELECT #{ssno}, USERNO, '0' FROM COM_USER WHERE USERNO=#{userno} AND DELETEFLAG='N' AND USERSTATUS='A'
+    </insert>
+
+    <delete id="deleteAttendee" parameterType="gu.schedule.AttendeeVO">
+        DELETE FROM SCH_ATTENDEE WHERE SSNO=#{ssno} AND USERNO=#{userno}
+    </delete>
+
+    <update id="updateAttendeeReset" parameterType="String">
+        UPDATE SCH_ATTENDEE SET SASTATUS='0', REPLYDATE=NULL WHERE SSNO=#{ssno}
+    </update>
+
+    <update id="updateAttendeeReply" parameterType="gu.schedule.AttendeeVO">
+        UPDATE SCH_ATTENDEE SET SASTATUS=#{sastatus}, REPLYDATE=NOW() WHERE SSNO=#{ssno} AND USERNO=#{userno}
+    </update>
+
+    <!-- 하루 동안 사용자의 일정(작성하거나 참석하는 것). 제목은 조회하지 않는다. -->
+    <select id="selectBusyList" parameterType="map" resultType="gu.schedule.ScheduleDetailVO">
+        SELECT CU.USERNO, DATE_FORMAT(SDDATE, '%Y-%m-%d') SDDATE, SSALLDAY, SSSTARTDATE, SSENDDATE, SSSTARTHOUR, SSSTARTMINUTE, SSENDHOUR, SSENDMINUTE, SSREPEATTYPE
+          FROM SCH_DETAIL SD
+         INNER JOIN SCH_SCHEDULE SS ON SS.SSNO=SD.SSNO AND SS.DELETEFLAG='N'
+         INNER JOIN COM_USER CU ON CU.USERNO IN <foreach item="item" collection="users" open="(" separator="," close=")">#{item}</foreach>
+         WHERE SDDATE=#{date}
+           AND (SS.USERNO=CU.USERNO OR SS.SSNO IN (SELECT SSNO FROM SCH_ATTENDEE WHERE USERNO=CU.USERNO AND SASTATUS!='2'))
+        <if test="ssno != null and ssno != ''">AND SS.SSNO!=#{ssno}</if>
+    </select>
+
+    <select id="selectUserNames" parameterType="map" resultType="gu.common.Field3VO">
+        SELECT USERNO FIELD1, USERNM FIELD2 FROM COM_USER WHERE USERNO IN <foreach item="item" collection="users" open="(" separator="," close=")">#{item}</foreach> ORDER BY USERNM
+    </select>
+
+    <!-- 미리 알림: 알릴 시각이 된 회차. 서버가 멈춰 있어서 하루 넘게 지난 것은 알리지 않는다. -->
+    <select id="selectAlarmList" resultType="gu.schedule.ScheduleDetailVO">
+        SELECT SD.SSNO, SDSEQ, DATE_FORMAT(SDDATE, '%Y-%m-%d') SDDATE, SSTITLE, SS.USERNO, SDHOUR, SDMINUTE, SSALLDAY
+          FROM SCH_DETAIL SD
+         INNER JOIN SCH_SCHEDULE SS ON SS.SSNO=SD.SSNO AND SS.DELETEFLAG='N'
+         WHERE ALARMDATE BETWEEN NOW() - INTERVAL 1 DAY AND NOW()
+    </select>
+
+    <!-- 서버가 여러 대여도 한 번만 알리도록 먼저 비운 쪽이 보낸다 -->
+    <update id="updateAlarmDone" parameterType="gu.schedule.ScheduleDetailVO">
+        UPDATE SCH_DETAIL SET ALARMDATE=NULL WHERE SSNO=#{ssno} AND SDSEQ=#{sdseq} AND ALARMDATE IS NOT NULL
+    </update>
+
+    <!-- 외부 캘린더 -->
+    <select id="selectIcalKey" parameterType="String" resultType="String">
+        SELECT ICALKEY FROM COM_USER WHERE USERNO=#{userno}
+    </select>
+
+    <update id="updateIcalKey" parameterType="gu.common.Field3VO">
+        UPDATE COM_USER SET ICALKEY=#{field2} WHERE USERNO=#{field1}
+    </update>
+
+    <select id="selectIcalUser" parameterType="String" resultType="String">
+        SELECT USERNO FROM COM_USER WHERE ICALKEY=#{key} AND DELETEFLAG='N' AND USERSTATUS='A'
+    </select>
+
+    <select id="selectIcalList" parameterType="String" resultType="gu.schedule.ScheduleVO">
+        SELECT SS.SSNO, SSTITLE, SSSTARTDATE, SSSTARTHOUR, SSSTARTMINUTE, SSENDDATE, SSENDHOUR, SSENDMINUTE, SSREPEATTYPE, SSCONTENTS, SSALLDAY, SSPLACE
+             , GROUP_CONCAT(DATE_FORMAT(SDDATE, '%Y-%m-%d') ORDER BY SDDATE) SDDATE
+          FROM SCH_SCHEDULE SS
+         INNER JOIN SCH_DETAIL SD ON SD.SSNO=SS.SSNO AND SDDATE BETWEEN CURDATE() - INTERVAL 180 DAY AND CURDATE() + INTERVAL 366 DAY
+         WHERE SS.DELETEFLAG='N'
+         <include refid="scheduleListAuth"/>
+         GROUP BY SS.SSNO
+         ORDER BY SS.SSNO
+    </select>
+
+    <select id="selectSameSchedule" parameterType="gu.schedule.ScheduleVO" resultType="Integer">
+        SELECT COUNT(*) FROM SCH_SCHEDULE
+         WHERE USERNO=#{userno} AND DELETEFLAG='N' AND SSTITLE=#{sstitle} AND SSSTARTDATE=#{ssstartdate} AND SSSTARTHOUR=#{ssstarthour} AND SSSTARTMINUTE=#{ssstartminute}
+    </select>
+
+    <!-- 공휴일 관리 -->
+    <select id="selectHolidayAdminList" parameterType="Integer" resultType="gu.schedule.HolidayVO">
+        SELECT SHNO, SHTITLE, SHYEAR, SHMONTH, SHDATE, SHCOLOR
+          FROM SCH_HOLIDAY
+         WHERE DELETEFLAG='N' AND (SHYEAR IS NULL OR SHYEAR=#{year})
+         ORDER BY SHMONTH, SHDATE, SHNO
+    </select>
+
+    <insert id="insertHoliday" parameterType="gu.schedule.HolidayVO">
+        INSERT INTO SCH_HOLIDAY(SHTITLE, SHYEAR, SHMONTH, SHDATE, SHCOLOR, DELETEFLAG) VALUES (#{shtitle}, #{shyear}, #{shmonth}, #{shdate}, #{shcolor}, 'N')
+    </insert>
+
+    <update id="deleteHoliday" parameterType="String">
+        UPDATE SCH_HOLIDAY SET DELETEFLAG='Y' WHERE SHNO=#{shno}
+    </update>
+</mapper>
+

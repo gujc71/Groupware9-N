@@ -1,0 +1,10 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 첫 화면의 카드: 요약 지표. 사용하는 메뉴의 것만 표시한다 --%>
+<div class="row dashSummary">
+	<c:if test="${ui.on.sign}">
+		<div class="col-6 col-xl"><a class="card summaryCard" href="signApprovalList">${t['내 결재 대기']}<strong><c:out value="${menuBadge.signCount}"/></strong></a></div>
+		<div class="col-6 col-xl"><a class="card summaryCard" href="signDraftList?searchExt1=2">${t['진행 중인 내 기안']}<strong><c:out value="${mySignCount}"/></strong></a></div>
+	</c:if>
+	<c:if test="${ui.on.schedule}"><div class="col-6 col-xl"><a class="card summaryCard" href="scheduleList">${t['오늘 공유 일정']}<strong><c:out value="${todayScheduleCount}"/></strong></a></div></c:if>
+	<c:if test="${ui.on.project}"><div class="col-6 col-xl"><a class="card summaryCard" href="projectList?searchType=2">${t['진행 중 프로젝트']}<strong><c:out value="${myProjectCount}"/></strong></a></div></c:if>
+</div>

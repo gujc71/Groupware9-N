@@ -1,0 +1,697 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.sign.SignMapper">
+
+	<!-- 문서상태(DOCSTATUS) 0:임시저장, 1:대기중, 2:심사중, 3:반려, 4:완료 -->    
+	<!-- 결재종류(SSTYPE) 0:기안, 1:합의, 2:결재, 4:병렬합의. 연속된 병렬합의는 같은 단계(SSSTEP). 참조(3)와 공람(5)은 SGN_DOCREF에 저장 -->    
+	<!-- 결재결과(SSRESULT) 0:대기, 1:승인, 2:반려, 3:전결, 4:전결로 생략 -->    
+
+    <!-- ============================== 권한 ============================== -->
+    <!-- userno가 SS.USERNO의 오늘 대결자인지. 기안자는 자기 문서를 대결할 수 없다. SD, SS가 필요 -->
+    <sql id="isDeputy">
+        (SD.USERNO!=#{userno} AND EXISTS (SELECT 1 FROM SGN_ABSENCE SA 
+                                           WHERE SA.USERNO=SS.USERNO AND SA.DEPUTYNO=#{userno} AND CURDATE() BETWEEN SA.STARTDATE AND SA.ENDDATE))
+    </sql>
+
+    <!-- userno가 지금 결재할 수 있는 결재 행. SD, SS가 필요 -->
+    <sql id="isMyTurn">
+        SS.DOCNO=SD.DOCNO AND SS.SSSTEP=SD.DOCSTEP AND SS.SSTYPE!='0' AND SS.SSRESULT='0' AND SD.DOCSTATUS IN ('1','2')
+        AND (SS.USERNO=#{userno} OR <include refid="gu.sign.SignMapper.isDeputy"/>)
+    </sql>
+
+    <!-- 기안자와 관리자가 아닌 사용자가 볼 수 있는 문서: 결재자, 대결자, 참조, 공람(완료 후), 수신 부서(완료 후), 부서 공개 양식. SD가 필요 -->
+    <sql id="docAuth">
+        (SD.DOCSTATUS!='0' AND (
+            EXISTS (SELECT 1 FROM SGN_SIGN SS WHERE SS.DOCNO=SD.DOCNO AND (SS.USERNO=#{userno} OR SS.SIGNUSERNO=#{userno}))
+            OR EXISTS (SELECT 1 FROM SGN_SIGN SS WHERE <include refid="gu.sign.SignMapper.isMyTurn"/>)
+            OR EXISTS (SELECT 1 FROM SGN_DOCREF SR WHERE SR.DOCNO=SD.DOCNO AND SR.USERNO=#{userno} AND (SR.SRTYPE='3' OR SD.DOCSTATUS='4'))
+            OR (SD.DOCSTATUS='4' AND (
+                EXISTS (SELECT 1 FROM SGN_RECEIVE RC INNER JOIN COM_USER MU ON MU.DEPTNO=RC.DEPTNO WHERE RC.DOCNO=SD.DOCNO AND MU.USERNO=#{userno})
+                OR EXISTS (SELECT 1 FROM SGN_DOCTYPE DT INNER JOIN COM_USER MU ON MU.DEPTNO=SD.DEPTNO WHERE DT.DTNO=SD.DTNO AND DT.DTDEPTOPEN='Y' AND MU.USERNO=#{userno})
+            ))
+        ))
+    </sql>
+
+    <select id="selectSignDocAuth" parameterType="gu.sign.SignVO" resultType="Integer">
+        SELECT COUNT(*)
+          FROM SGN_DOC SD
+         WHERE SD.DELETEFLAG='N' AND SD.DOCNO=#{docno} AND <include refid="docAuth"/>
+    </select> 
+
+    <!-- ============================== 목록 ============================== -->
+    <sql id="signColumns">
+        SELECT SD.DOCNO, SD.DOCNUM, DOCTITLE, SD.USERNO, IFNULL(SD.DRAFTNM, CU.USERNM) USERNM, DOCSTEP, SD.DTNO
+             , IFNULL(SD.DOCTYPENM, SDT.DTTITLE) DTTITLE, SD.DEPTNM
+        	 , DATE_FORMAT(UPDATEDATE,'%Y-%m-%d') UPDATEDATE, CODENM DOCSTATUS
+             , (SELECT COUNT(*) FROM SGN_DOCFILE SF WHERE SF.DOCNO=SD.DOCNO) FILECNT
+             , (SELECT IFNULL(MAX(SHNO), 0) FROM SGN_HISTORY SH WHERE SH.DOCNO=SD.DOCNO AND SH.SHACTION='상신') DOCVER
+    </sql>
+    <sql id="signFrom">
+          FROM SGN_DOC SD
+         INNER JOIN COM_USER CU ON SD.USERNO=CU.USERNO
+         INNER JOIN SGN_DOCTYPE SDT ON SDT.DTNO=SD.DTNO
+         INNER JOIN COM_CODE CC ON CC.CODECD=SD.DOCSTATUS AND CLASSNO='2'
+    </sql>
+    <sql id="signSearch">
+        <if test="searchKeyword!=null and searchKeyword!='' and searchTypeArr.length>0">
+            AND (
+            <foreach item="item" index="index" collection="searchTypeArr" separator=" OR ">
+                 ${item} LIKE CONCAT('%', #{searchKeyword},'%' )
+            </foreach>
+            <if test="searchContents">
+                 OR EXISTS (SELECT 1 FROM SGN_DOCVALUE DV WHERE DV.DOCNO=SD.DOCNO AND DV.VALTEXT LIKE CONCAT('%', #{searchKeyword},'%' ))
+            </if>
+            )
+        </if>               
+        <if test="fromdate!=null and fromdate!=''">AND SD.UPDATEDATE >= #{fromdate}</if>
+        <if test="todate!=null and todate!=''">AND SD.UPDATEDATE &lt; DATE_ADD(#{todate}, INTERVAL 1 DAY)</if>
+        <if test="searchDtno!=null and searchDtno!=''">AND SD.DTNO=#{searchDtno}</if>
+        <if test="searchStatus!=null and searchStatus!='' and searchStatus!='D'.toString()">AND SD.DOCSTATUS=#{searchStatus}</if>
+        <if test="searchDept!=null and searchDept!=''">AND SD.DEPTNM LIKE CONCAT('%', #{searchDept}, '%')</if>
+        <if test="fieldKind!=null">
+            AND EXISTS (SELECT 1 FROM SGN_DOCVALUE DV WHERE DV.DOCNO=SD.DOCNO AND DV.FIELDID=#{searchField}
+            <choose>
+                <when test="fieldKind=='N'.toString()">
+                    <if test="searchValue!=null">AND DV.VALNUM >= #{searchValue}</if>
+                    <if test="searchValue2!=null">AND DV.VALNUM &lt;= #{searchValue2}</if>
+                </when>
+                <when test="fieldKind=='D'.toString()">
+                    <if test="searchValue!=null">AND IFNULL(DV.VALDATE2, DV.VALDATE) >= #{searchValue}</if>
+                    <if test="searchValue2!=null">AND IFNULL(DV.VALDATE, DV.VALDATE2) &lt;= #{searchValue2}</if>
+                </when>
+                <when test="fieldKind=='E'.toString()">AND DV.VALTEXT=#{searchValue}</when>
+                <otherwise>AND DV.VALTEXT LIKE CONCAT('%', #{searchValue}, '%')</otherwise>
+            </choose>
+            )
+        </if>
+    </sql>
+    <sql id="signPaging">
+         ORDER BY SD.DOCNO DESC
+         <include refid="gu.common.CommonMapper.paging"/>
+    </sql>
+
+	<!-- 결재 할(한) 문서 -->    
+    <sql id="includeSignApproval">
+        WHERE SD.DELETEFLAG='N'
+        <choose>
+            <when test="searchExt1=='signed'">
+                AND SD.DOCSTATUS!='0'
+                AND EXISTS (SELECT 1 FROM SGN_SIGN SS WHERE SS.DOCNO=SD.DOCNO AND SS.SSTYPE!='0' AND SS.SSRESULT!='0' AND (SS.USERNO=#{userno} OR SS.SIGNUSERNO=#{userno}))
+            </when>
+            <otherwise>AND EXISTS (SELECT 1 FROM SGN_SIGN SS WHERE <include refid="gu.sign.SignMapper.isMyTurn"/>)</otherwise>
+        </choose>        
+        <include refid="signSearch"/>
+    </sql>
+
+    <select id="selectSignApprovalCount" resultType="Integer" parameterType="gu.sign.SignSearchVO">
+        SELECT COUNT(*)
+         <include refid="signFrom"/>
+         <include refid="includeSignApproval"/> 
+    </select> 
+    
+    <select id="selectSignApprovalList" resultType="gu.sign.SignDocVO" parameterType="gu.sign.SignSearchVO">
+         <include refid="signColumns"/>
+         <include refid="signFrom"/>
+         <include refid="includeSignApproval"/>
+         <include refid="signPaging"/>
+    </select> 
+
+    <!-- 메뉴 배지용. 조건은 isMyTurn과 같게 유지한다. OR 대신 본인과 대결을 나누어 인덱스를 사용한다. -->
+    <select id="selectSignWaitCount" resultType="Integer" parameterType="String">
+        SELECT COUNT(*)
+          FROM (
+                SELECT SD.DOCNO
+                  FROM SGN_SIGN SS
+                 INNER JOIN SGN_DOC SD ON SD.DOCNO=SS.DOCNO AND SD.DOCSTEP=SS.SSSTEP
+                 WHERE SS.USERNO=#{userno} AND SS.SSRESULT='0' AND SS.SSTYPE!='0'
+                   AND SD.DOCSTATUS IN ('1','2') AND SD.DELETEFLAG='N'
+                UNION
+                SELECT SD.DOCNO
+                  FROM SGN_ABSENCE SA
+                 INNER JOIN SGN_SIGN SS ON SS.USERNO=SA.USERNO AND SS.SSRESULT='0' AND SS.SSTYPE!='0'
+                 INNER JOIN SGN_DOC SD ON SD.DOCNO=SS.DOCNO AND SD.DOCSTEP=SS.SSSTEP
+                 WHERE SA.DEPUTYNO=#{userno} AND CURDATE() BETWEEN SA.STARTDATE AND SA.ENDDATE
+                   AND SD.USERNO!=#{userno} AND SD.DOCSTATUS IN ('1','2') AND SD.DELETEFLAG='N'
+               ) DS
+    </select> 
+
+	<!-- 결재 받을(은) 문서 -->    
+    <sql id="includeSignDraft">
+        WHERE SD.DELETEFLAG='N' AND SD.USERNO=#{userno}
+        <if test="searchExt1!=null and searchExt1!=''">
+	        <choose>
+	            <when test="searchExt1=='2'.toString()">AND SD.DOCSTATUS IN ('1','2')</when>
+	            <otherwise>AND SD.DOCSTATUS=#{searchExt1}</otherwise>
+	        </choose>        
+        </if>        
+        <include refid="signSearch"/>
+    </sql>
+
+    <select id="selectSignDraftCount" resultType="Integer" parameterType="gu.sign.SignSearchVO">
+        SELECT COUNT(*)
+         <include refid="signFrom"/>
+         <include refid="includeSignDraft"/>
+    </select> 
+    
+    <select id="selectSignDraftList" resultType="gu.sign.SignDocVO" parameterType="gu.sign.SignSearchVO">
+         <include refid="signColumns"/>
+         <include refid="signFrom"/>
+         <include refid="includeSignDraft"/>
+         <include refid="signPaging"/>
+    </select> 
+
+	<!-- 참조/공람(ref), 수신(receive), 부서(dept), 관리자용 전체 문서(all) -->    
+    <sql id="includeSignDocView">
+        WHERE SD.DOCSTATUS!='0'
+        <choose>
+            <when test="searchExt1=='all' and searchStatus=='D'.toString()">AND SD.DELETEFLAG='Y'</when>
+            <otherwise>AND SD.DELETEFLAG='N'</otherwise>
+        </choose>
+        <choose>
+            <when test="searchExt1=='ref'">
+                AND EXISTS (SELECT 1 FROM SGN_DOCREF SR WHERE SR.DOCNO=SD.DOCNO AND SR.USERNO=#{userno} AND (SR.SRTYPE='3' OR SD.DOCSTATUS='4'))
+            </when>
+            <when test="searchExt1=='receive'">
+                AND SD.DOCSTATUS='4'
+                AND EXISTS (SELECT 1 FROM SGN_RECEIVE RC INNER JOIN COM_USER MU ON MU.DEPTNO=RC.DEPTNO WHERE RC.DOCNO=SD.DOCNO AND MU.USERNO=#{userno})
+            </when>
+            <when test="searchExt1=='dept'">
+                AND SD.DOCSTATUS='4' AND SDT.DTDEPTOPEN='Y' AND SD.DEPTNO=(SELECT MU.DEPTNO FROM COM_USER MU WHERE MU.USERNO=#{userno})
+            </when>
+            <when test="searchExt1=='all'"></when>
+            <otherwise>AND 1=0</otherwise>
+        </choose>
+        <include refid="signSearch"/>
+    </sql>
+
+    <select id="selectSignDocViewCount" resultType="Integer" parameterType="gu.sign.SignSearchVO">
+        SELECT COUNT(*)
+         <include refid="signFrom"/>
+         <include refid="includeSignDocView"/>
+    </select> 
+    
+    <select id="selectSignDocViewList" resultType="gu.sign.SignDocVO" parameterType="gu.sign.SignSearchVO">
+         <include refid="signColumns"/>
+         <include refid="signFrom"/>
+         <include refid="includeSignDocView"/>
+         <include refid="signPaging"/>
+    </select> 
+
+	<!-- ============================== 문서 ============================== -->    
+    <insert id="insertSignDoc" parameterType="gu.sign.SignDocVO"  useGeneratedKeys="true" keyProperty="docno">
+        INSERT INTO SGN_DOC(DOCTITLE, USERNO, DOCCONTENTS, DOCSTATUS, DOCSTEP, DTNO, DOCSIGNPATH, STARTDATE, ENDDATE, AMOUNT, DOCFIELDS, DOCVALUES, ORGDOCNO, UPDATEDATE, INSERTDATE, DELETEFLAG)
+        VALUES (#{doctitle}, #{userno}, #{doccontents}, #{docstatus}, 1, #{dtno}
+              , #{docsignpath}, #{startdate}, #{enddate}, #{amount}, #{docfields}, #{docvalues}, #{orgdocno}, NOW(), NOW(), 'N')
+    </insert>
+    
+    <!-- 결재가 시작되기 전의 본인 문서만 수정된다. -->
+    <update id="updateSignDoc" parameterType="gu.sign.SignDocVO">
+        UPDATE SGN_DOC
+           SET DOCTITLE=#{doctitle}, DOCCONTENTS=#{doccontents}, DOCSIGNPATH=#{docsignpath}
+             , DOCSTATUS=#{docstatus}, DOCSTEP=1
+             , STARTDATE=#{startdate}, ENDDATE=#{enddate}, AMOUNT=#{amount}, DOCFIELDS=#{docfields}, DOCVALUES=#{docvalues}
+             , UPDATEDATE=NOW()
+         WHERE DOCNO=#{docno} AND USERNO=#{userno} AND DELETEFLAG='N' AND DOCSTATUS IN ('0','1')
+    </update> 
+
+    <!-- 입력항목 검색용 값 -->
+    <delete id="deleteSignValue" parameterType="String">
+        DELETE FROM SGN_DOCVALUE WHERE DOCNO=#{docno}
+    </delete>
+
+    <insert id="insertSignValue" parameterType="map">
+        INSERT INTO SGN_DOCVALUE(DOCNO, FIELDID, ROWSEQ, VALTEXT, VALNUM, VALDATE, VALDATE2) VALUES
+        <foreach item="item" collection="list" separator=",">(#{docno}, #{item.fieldid}, #{item.rowseq}, #{item.valtext}, #{item.valnum}, #{item.valdate}, #{item.valdate2})</foreach>
+    </insert>
+
+    <!-- 기안자명, 부서, 양식명을 현재 값으로 저장 -->
+    <update id="updateSignDocSnapshot" parameterType="gu.sign.SignDocVO">
+        UPDATE SGN_DOC SD
+         INNER JOIN COM_USER CU ON CU.USERNO=SD.USERNO
+         INNER JOIN SGN_DOCTYPE DT ON DT.DTNO=SD.DTNO
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+           SET SD.DRAFTNM=CU.USERNM, SD.DEPTNO=CU.DEPTNO, SD.DEPTNM=CD.DEPTNM, SD.DOCTYPENM=DT.DTTITLE
+             , SD.DRAFTDATE=IF(SD.DOCSTATUS='1', NOW(), NULL)
+         WHERE SD.DOCNO=#{docno}
+    </update> 
+
+    <sql id="signDocOne">
+        SELECT SD.DOCNO, SD.DOCNUM, DOCTITLE, SD.USERNO, IFNULL(SD.DRAFTNM, CU.USERNM) USERNM, DOCCONTENTS, DOCSTATUS, DOCSTEP, SD.DTNO
+             , SD.DEPTNO, SD.DEPTNM, DATE_FORMAT(UPDATEDATE,'%Y-%m-%d') UPDATEDATE, DOCSIGNPATH
+             , DATE_FORMAT(SD.DRAFTDATE,'%Y-%m-%d %H:%i') DRAFTDATE, DATE_FORMAT(SD.FINISHDATE,'%Y-%m-%d %H:%i') FINISHDATE
+             , IFNULL(SD.DOCTYPENM, SDT.DTTITLE) DTTITLE, DTKIND, SD.STARTDATE, SD.ENDDATE, AMOUNT, SD.DOCFIELDS, SD.DOCVALUES, SD.ORGDOCNO, SD.SSNO, SD.DELETEFLAG
+          FROM SGN_DOC SD
+         INNER JOIN COM_USER CU ON SD.USERNO=CU.USERNO
+         INNER JOIN SGN_DOCTYPE SDT ON SDT.DTNO=SD.DTNO
+         WHERE SD.DOCNO=#{docno}
+    </sql>
+
+    <select id="selectSignDocOne" parameterType="String" resultType="gu.sign.SignDocVO">
+        <include refid="signDocOne"/> AND SD.DELETEFLAG='N'
+    </select> 
+
+    <!-- 삭제된 문서: 관리자용 -->
+    <select id="selectSignDocDeleted" parameterType="String" resultType="gu.sign.SignDocVO">
+        <include refid="signDocOne"/> AND SD.DELETEFLAG='Y'
+    </select> 
+
+    <!-- 같은 문서를 동시에 처리하지 않도록 트랜잭션의 첫 번째로 실행한다. -->
+    <select id="selectSignDocLock" parameterType="String" resultType="String">
+        SELECT DOCNO
+          FROM SGN_DOC
+         WHERE DOCNO=#{docno} AND DELETEFLAG='N'
+           FOR UPDATE
+    </select> 
+
+    <update id="updateSignDocStatus" parameterType="gu.sign.SignDocVO">
+        UPDATE SGN_DOC
+           SET DOCSTATUS=#{docstatus}, DOCSTEP=#{docstep}, UPDATEDATE=NOW()
+             <if test="docstatus=='4'.toString()">
+                 , FINISHDATE=NOW(), DOCNUM=#{docnum}, SSNO=#{ssno}
+             </if>
+         WHERE DOCNO=#{docno} 
+    </update> 
+
+    <update id="deleteSignDoc" parameterType="String">
+        UPDATE SGN_DOC
+           SET DELETEFLAG='Y'
+         WHERE DOCNO=#{docno} 
+    </update> 
+
+    <!-- 문서번호 앞부분: 부서 코드(없으면 부서명)-연도 -->
+    <select id="selectSignNumberKey" parameterType="String" resultType="String">
+        SELECT CONCAT(IFNULL(NULLIF(CD.DEPTCD,''), IFNULL(SD.DEPTNM, '미배정')), '-', YEAR(NOW()))
+          FROM SGN_DOC SD
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=SD.DEPTNO
+         WHERE SD.DOCNO=#{docno}
+    </select> 
+
+    <insert id="insertSignNumber" parameterType="String">
+        INSERT INTO SGN_NUMBER(SNKEY, SNLAST) VALUES (#{snkey}, 1)
+            ON DUPLICATE KEY UPDATE SNLAST=SNLAST+1
+    </insert>
+
+    <select id="selectSignNumber" parameterType="String" resultType="Integer">
+        SELECT SNLAST FROM SGN_NUMBER WHERE SNKEY=#{snkey} FOR UPDATE
+    </select> 
+
+	<!-- ============================== 결재선 ============================== -->    
+    <delete id="deleteSign" parameterType="String">
+        DELETE 
+          FROM SGN_SIGN
+         WHERE DOCNO=#{docno} 
+    </delete>
+    
+    <!-- 결재 순서가 아직 오지 않은 결재자의 받은일자는 비워 둔다. -->
+    <insert id="insertSign" parameterType="gu.sign.SignVO" >
+        INSERT INTO SGN_SIGN(DOCNO, SSSTEP, SSTYPE, SSRESULT, USERNO, USERPOS, SIGNERNM, SIGNERDEPT)
+        VALUES (#{docno}, #{ssstep}, #{sstype}, #{ssresult}, #{userno}, #{userpos}, #{usernm}, #{deptnm})
+    </insert>
+
+    <!-- 현재 단계의 결재자가 문서를 받은 시각 -->
+    <update id="updateSignReceive" parameterType="String">
+        UPDATE SGN_SIGN SS
+         INNER JOIN SGN_DOC SD ON SD.DOCNO=SS.DOCNO AND SD.DOCSTEP=SS.SSSTEP
+           SET SS.RECEIVEDATE=NOW()
+         WHERE SS.DOCNO=#{docno} AND SS.SSRESULT='0' AND SS.RECEIVEDATE IS NULL
+    </update>
+
+    <!-- 결재선 변경: 아직 처리하지 않은 결재자를 뺀다. -->
+    <delete id="deleteSignPending" parameterType="String">
+        DELETE 
+          FROM SGN_SIGN
+         WHERE DOCNO=#{docno} AND SSTYPE!='0' AND SSRESULT='0'
+    </delete>
+
+    <select id="selectSign" parameterType="String" resultType="gu.sign.SignVO">
+        SELECT SSNO, DOCNO, SSSTEP, SSTYPE, SSRESULT, SS.USERNO, IFNULL(SIGNERNM, USERNM) USERNM, SS.USERPOS
+             , IFNULL(IFNULL(SIGNERDEPT, DEPTNM), '부서 미배정') DEPTNM
+             , IF(SIGNUSERNO!=SS.USERNO, SIGNUSERNM, NULL) SIGNUSERNM
+             , DATE_FORMAT(RECEIVEDATE,'%Y-%m-%d %H:%i') RECEIVEDATE, DATE_FORMAT(SIGNDATE,'%Y-%m-%d %H:%i') SIGNDATE, SSCOMMENT
+          FROM SGN_SIGN SS
+         INNER JOIN COM_USER CU ON SS.USERNO=CU.USERNO
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+         WHERE DOCNO=#{docno}
+         ORDER BY SSSTEP, SSNO
+    </select>
+
+    <!-- 지금 결재할 행. 본인 차례가 대결보다 먼저. ARBITRARY: 전결 가능 여부(대결자는 전결할 수 없다) -->
+    <select id="selectSignTurn" parameterType="gu.sign.SignVO" resultType="gu.sign.SignVO">
+        SELECT SS.SSNO, SS.DOCNO, SS.SSSTEP, SS.SSTYPE, SS.USERNO, IFNULL(SS.SIGNERNM, CU.USERNM) USERNM
+             , IF(SS.USERNO=#{userno} AND SS.SSTYPE='2' AND IFNULL(DT.DTARBPOS,'')!='' AND CU.USERPOS>=DT.DTARBPOS
+                  AND EXISTS (SELECT 1 FROM SGN_SIGN SN WHERE SN.DOCNO=SS.DOCNO AND SN.SSSTEP>SS.SSSTEP AND SN.SSRESULT='0'), 'Y', 'N') ARBITRARY
+          FROM SGN_DOC SD
+         INNER JOIN SGN_SIGN SS ON <include refid="gu.sign.SignMapper.isMyTurn"/>
+         INNER JOIN COM_USER CU ON CU.USERNO=SS.USERNO
+         INNER JOIN SGN_DOCTYPE DT ON DT.DTNO=SD.DTNO
+         WHERE SD.DOCNO=#{docno} AND SD.DELETEFLAG='N'
+         ORDER BY SS.USERNO=#{userno} DESC, SS.SSNO
+         LIMIT 1
+    </select>
+
+    <!-- 현재 단계에서 처리하지 않은 결재자와 그 대결자 -->
+    <select id="selectSignWaiter" parameterType="String" resultType="String">
+        SELECT SS.USERNO
+          FROM SGN_DOC SD
+         INNER JOIN SGN_SIGN SS ON SS.DOCNO=SD.DOCNO AND SS.SSSTEP=SD.DOCSTEP AND SS.SSTYPE!='0' AND SS.SSRESULT='0'
+         WHERE SD.DOCNO=#{docno} AND SD.DOCSTATUS IN ('1','2')
+        UNION
+        SELECT SA.DEPUTYNO
+          FROM SGN_DOC SD
+         INNER JOIN SGN_SIGN SS ON SS.DOCNO=SD.DOCNO AND SS.SSSTEP=SD.DOCSTEP AND SS.SSTYPE!='0' AND SS.SSRESULT='0'
+         INNER JOIN SGN_ABSENCE SA ON SA.USERNO=SS.USERNO AND CURDATE() BETWEEN SA.STARTDATE AND SA.ENDDATE
+         WHERE SD.DOCNO=#{docno} AND SD.DOCSTATUS IN ('1','2') AND SA.DEPUTYNO!=SD.USERNO
+    </select>
+
+    <!-- 결재자가 받은 지 field1일이 지났고, 다시 알린 지도 그만큼 지난 문서 -->
+    <select id="selectSignDelayList" parameterType="gu.common.Field3VO" resultType="String">
+        SELECT DISTINCT SD.DOCNO
+          FROM SGN_DOC SD
+         INNER JOIN SGN_SIGN SS ON SS.DOCNO=SD.DOCNO AND SS.SSSTEP=SD.DOCSTEP AND SS.SSTYPE!='0' AND SS.SSRESULT='0'
+         WHERE SD.DELETEFLAG='N' AND SD.DOCSTATUS IN ('1','2')
+           AND IFNULL(SS.REMINDDATE, SS.RECEIVEDATE) &lt;= DATE_SUB(NOW(), INTERVAL #{field1} DAY)
+         ORDER BY SD.DOCNO
+    </select>
+
+    <!-- 다시 알린 일시를 기록한다. 마지막으로 알린(field3이 Y면 처음 받은 때도 포함) 지 field2시간이 지나지 않았으면 바꾸지 않는다. field1: 문서번호 -->
+    <update id="updateSignRemind" parameterType="gu.common.Field3VO">
+        UPDATE SGN_SIGN SS
+         INNER JOIN SGN_DOC SD ON SD.DOCNO=SS.DOCNO AND SD.DOCSTEP=SS.SSSTEP AND SD.DOCSTATUS IN ('1','2') AND SD.DELETEFLAG='N'
+           SET SS.REMINDDATE=NOW()
+         WHERE SS.DOCNO=#{field1} AND SS.SSTYPE!='0' AND SS.SSRESULT='0'
+        <choose>
+            <when test='field3 == "Y"'>AND IFNULL(SS.REMINDDATE, SS.RECEIVEDATE) &lt;= DATE_SUB(NOW(), INTERVAL #{field2} HOUR)</when>
+            <otherwise>AND (SS.REMINDDATE IS NULL OR SS.REMINDDATE &lt;= DATE_SUB(NOW(), INTERVAL #{field2} HOUR))</otherwise>
+        </choose>
+    </update>
+
+    <update id="updateSign" parameterType="gu.sign.SignVO" >  
+        UPDATE SGN_SIGN  
+           SET SSRESULT=#{ssresult}, SIGNDATE=NOW(), SSCOMMENT=#{sscomment}
+             , SIGNUSERNO=#{userno}, SIGNUSERNM=(SELECT USERNM FROM COM_USER WHERE USERNO=#{userno})
+         WHERE SSNO=#{ssno} AND SSRESULT='0'
+    </update>
+
+    <!-- 전결: 남은 결재자는 생략 -->
+    <update id="updateSignSkip" parameterType="String" >  
+        UPDATE SGN_SIGN  
+           SET SSRESULT='4'
+         WHERE DOCNO=#{docno} AND SSTYPE!='0' AND SSRESULT='0'
+    </update>
+    
+	<select id="selectSignNextStep" parameterType="String" resultType="String">
+        SELECT MIN(SSSTEP)
+          FROM SGN_SIGN
+         WHERE DOCNO=#{docno} AND SSTYPE!='0' AND SSRESULT='0'
+    </select>
+    
+    <!-- 문서의 버전: 마지막 상신 이력 번호. 결재자가 읽은 뒤에 다시 상신했는지 확인용 -->
+    <select id="selectSignVersion" parameterType="String" resultType="String">
+        SELECT IFNULL(MAX(SHNO), 0)
+          FROM SGN_HISTORY
+         WHERE DOCNO=#{docno} AND SHACTION='상신'
+    </select>
+
+    <!-- 현재 결재자가 비활성/삭제된 계정이고 대결자도 없음. SGN_DOC가 필요 -->
+    <sql id="signerBlocked">
+        EXISTS (SELECT 1
+                  FROM SGN_SIGN SS
+                 INNER JOIN COM_USER CU ON CU.USERNO=SS.USERNO
+                 WHERE SS.DOCNO=SGN_DOC.DOCNO AND SS.SSSTEP=SGN_DOC.DOCSTEP AND SS.SSRESULT='0'
+                   AND (CU.DELETEFLAG='Y' OR CU.USERSTATUS!='A')
+                   AND NOT EXISTS (SELECT 1
+                                     FROM SGN_ABSENCE SA
+                                    INNER JOIN COM_USER DU ON DU.USERNO=SA.DEPUTYNO AND DU.DELETEFLAG='N' AND DU.USERSTATUS='A'
+                                    WHERE SA.USERNO=SS.USERNO AND SA.DEPUTYNO!=SGN_DOC.USERNO AND CURDATE() BETWEEN SA.STARTDATE AND SA.ENDDATE))
+    </sql>
+
+    <select id="selectSignerBlocked" parameterType="String" resultType="Integer">
+        SELECT COUNT(*)
+          FROM SGN_DOC
+         WHERE DOCNO=#{docno} AND DELETEFLAG='N' AND DOCSTATUS IN ('1','2')
+           AND <include refid="signerBlocked"/>
+    </select>
+
+    <!-- 회수한 문서의 결재 결과 초기화 -->
+    <update id="updateSignReset" parameterType="String">
+        UPDATE SGN_SIGN
+           SET SSRESULT='0', SIGNDATE=NULL, SSCOMMENT=NULL, SIGNUSERNO=NULL, SIGNUSERNM=NULL, RECEIVEDATE=NULL, REMINDDATE=NULL
+         WHERE DOCNO=#{docno} AND SSTYPE!='0'
+    </update>
+
+    <!-- 회수: 아직 아무도 결재하지 않았거나 현재 결재자가 결재할 수 없는 본인 문서 -->
+    <update id="updateSignDocCancel" parameterType="gu.sign.SignDocVO">
+        UPDATE SGN_DOC
+           SET DOCSTATUS = '0', DOCSTEP=1, UPDATEDATE=NOW()
+         WHERE DOCNO=#{docno} AND USERNO=#{userno} AND DELETEFLAG='N'
+           AND (DOCSTATUS='1' OR (DOCSTATUS='2' AND <include refid="signerBlocked"/>))
+    </update> 
+
+    <!-- 마지막으로 사용한 결재경로 -->
+	<select id="selectSignPathLast" parameterType="gu.sign.SignDocVO" resultType="String">
+        SELECT DOCSIGNPATH 
+          FROM SGN_DOC 
+         WHERE USERNO=#{userno} AND IFNULL(DOCSIGNPATH,'')!='' 
+         ORDER BY DTNO=#{dtno} DESC, DOCNO DESC 
+         LIMIT 1
+    </select>
+
+    <!-- 결재경로 문자열의 사용자 확인 -->
+	<select id="selectSignUser" parameterType="list" resultType="gu.sign.SignVO">
+        SELECT USERNO, USERNM, IFNULL(CODENM,'') USERPOS, DEPTNM
+          FROM COM_USER CU
+          LEFT OUTER JOIN COM_CODE CC ON CC.CLASSNO='3' AND CC.CODECD=CU.USERPOS
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+         WHERE CU.DELETEFLAG='N' AND USERSTATUS='A' AND USERNO IN 
+         <foreach item="item" collection="list" separator="," open="(" close=")">#{item}</foreach>
+    </select>
+    
+	<!-- 등록된 결재선 -->    
+    <select id="selectSignPathList" parameterType="String" resultType="gu.sign.SignPathVO">
+        SELECT SPNO, SPTITLE, SPSIGNPATH
+          FROM SGN_PATH
+         WHERE USERNO=#{userno}
+         ORDER BY SPTITLE
+    </select>
+
+    <insert id="insertSignPath" parameterType="gu.sign.SignPathVO">
+        INSERT INTO SGN_PATH(SPTITLE, INSERTDATE, USERNO, SPSIGNPATH)
+        VALUES (#{sptitle}, NOW(), #{userno}, #{spsignpath})
+    </insert>
+
+    <update id="updateSignPath" parameterType="gu.sign.SignPathVO">
+        UPDATE SGN_PATH
+           SET SPTITLE=#{sptitle}, SPSIGNPATH=#{spsignpath}
+         WHERE SPNO=#{spno} AND USERNO=#{userno} 
+    </update>
+
+    <delete id="deleteSignPath" parameterType="gu.sign.SignPathVO">
+        DELETE 
+          FROM SGN_PATH
+         WHERE SPNO=#{spno} AND USERNO=#{userno} 
+    </delete>
+
+    <!-- 자동 결재선 계산용: 부서와 부서장(결재할 수 있는 계정만) -->
+    <select id="selectSignDeptList" resultType="gu.admin.organ.DepartmentVO">
+        SELECT CD.DEPTNO, CD.DEPTNM, CD.PARENTNO, CU.USERNO MANAGERNO
+          FROM COM_DEPT CD
+          LEFT OUTER JOIN COM_USER CU ON CU.USERNO=CD.MANAGERNO AND CU.DELETEFLAG='N' AND CU.USERSTATUS='A'
+         WHERE CD.DELETEFLAG='N'
+    </select>
+
+	<!-- ============================== 참조/공람 ============================== -->    
+    <delete id="deleteSignRef" parameterType="String">
+        DELETE 
+          FROM SGN_DOCREF
+         WHERE DOCNO=#{docno} 
+    </delete>
+    
+    <insert id="insertSignRef" parameterType="gu.sign.SignVO" >
+        INSERT IGNORE INTO SGN_DOCREF(DOCNO, USERNO, SRTYPE)
+        VALUES (#{docno}, #{userno}, #{sstype})
+    </insert>
+        
+    <select id="selectSignRef" parameterType="String" resultType="gu.sign.SignVO">
+        SELECT DOCNO, SRTYPE SSTYPE, SR.USERNO, USERNM, CC.CODENM USERPOS, IFNULL(DEPTNM, '부서 미배정') DEPTNM
+             , DATE_FORMAT(READDATE,'%Y-%m-%d %H:%i') SIGNDATE
+          FROM SGN_DOCREF SR
+         INNER JOIN COM_USER CU ON SR.USERNO=CU.USERNO
+          LEFT OUTER JOIN COM_DEPT CD ON CD.DEPTNO=CU.DEPTNO
+          LEFT OUTER JOIN COM_CODE CC ON CC.CLASSNO='3' AND CC.CODECD=CU.USERPOS
+         WHERE DOCNO=#{docno}
+         ORDER BY SRTYPE, USERNM
+    </select>
+
+    <update id="updateSignRefRead" parameterType="gu.sign.SignVO">
+        UPDATE SGN_DOCREF
+           SET READDATE=NOW()
+         WHERE DOCNO=#{docno} AND USERNO=#{userno} AND READDATE IS NULL
+    </update>
+
+	<!-- ============================== 수신 부서 ============================== -->    
+    <delete id="deleteSignReceive" parameterType="String">
+        DELETE 
+          FROM SGN_RECEIVE
+         WHERE DOCNO=#{docno} 
+    </delete>
+
+    <insert id="insertSignReceive" parameterType="gu.sign.SignReceiveVO">
+        INSERT IGNORE INTO SGN_RECEIVE(DOCNO, DEPTNO, DEPTNM, RCSTATUS)
+        SELECT #{docno}, DEPTNO, DEPTNM, '0'
+          FROM COM_DEPT
+         WHERE DEPTNO=#{deptno} AND DELETEFLAG='N' AND USEFLAG='Y'
+    </insert>
+
+    <update id="updateSignReceiveOpen" parameterType="String">
+        UPDATE SGN_RECEIVE
+           SET RCSTATUS='1'
+         WHERE DOCNO=#{docno} AND RCSTATUS='0'
+    </update>
+
+    <!-- 접수(2)는 접수 대기에서, 처리 완료(3)는 접수에서, 반송(4)은 둘 다에서. 자기 부서만 -->
+    <update id="updateSignReceiveStatus" parameterType="gu.sign.SignReceiveVO">
+        UPDATE SGN_RECEIVE RC
+         INNER JOIN COM_USER MU ON MU.USERNO=#{userno} AND MU.DEPTNO=RC.DEPTNO
+         INNER JOIN SGN_DOC SD ON SD.DOCNO=RC.DOCNO AND SD.DOCSTATUS='4' AND SD.DELETEFLAG='N'
+           SET RC.RCSTATUS=#{rcstatus}, RC.USERNO=MU.USERNO, RC.USERNM=MU.USERNM, RC.RCCOMMENT=#{rccomment}, RC.RCDATE=NOW()
+         WHERE RC.DOCNO=#{docno} 
+           AND ((#{rcstatus}='2' AND RC.RCSTATUS='1') OR (#{rcstatus}='3' AND RC.RCSTATUS='2') OR (#{rcstatus}='4' AND RC.RCSTATUS IN ('1','2')))
+    </update>
+
+    <select id="selectSignReceive" parameterType="String" resultType="gu.sign.SignReceiveVO">
+        SELECT DOCNO, DEPTNO, DEPTNM, RCSTATUS, USERNO, USERNM, RCCOMMENT, DATE_FORMAT(RCDATE,'%Y-%m-%d %H:%i') RCDATE
+          FROM SGN_RECEIVE
+         WHERE DOCNO=#{docno}
+         ORDER BY DEPTNM
+    </select>
+
+    <!-- 수신 알림을 받을 사람: 부서장. 부서장이 없는 부서는 부서원 모두 -->
+    <select id="selectSignReceiver" parameterType="String" resultType="String">
+        SELECT CU.USERNO
+          FROM SGN_RECEIVE RC
+         INNER JOIN COM_DEPT CD ON CD.DEPTNO=RC.DEPTNO
+         INNER JOIN COM_USER CU ON CU.DEPTNO=RC.DEPTNO AND CU.DELETEFLAG='N' AND CU.USERSTATUS='A'
+         WHERE RC.DOCNO=#{docno}
+           AND (CU.USERNO=CD.MANAGERNO 
+                OR NOT EXISTS (SELECT 1 FROM COM_USER MU WHERE MU.USERNO=CD.MANAGERNO AND MU.DEPTNO=CD.DEPTNO AND MU.DELETEFLAG='N' AND MU.USERSTATUS='A'))
+    </select>
+
+	<!-- ============================== 첨부파일 ============================== -->    
+    <select id="selectSignFileList" resultType="gu.common.FileVO" parameterType="String">
+        SELECT FILENO, FILENAME, REALNAME, FILESIZE
+          FROM SGN_DOCFILE
+         WHERE DOCNO=#{docno}
+         ORDER BY FILENO 
+    </select>
+
+    <insert id="insertSignFile" parameterType="gu.common.FileVO" >
+        INSERT INTO SGN_DOCFILE (DOCNO, FILENAME, REALNAME, FILESIZE)
+        VALUES (#{parentPK}, #{filename}, #{realname}, #{filesize})
+    </insert>
+
+    <delete id="deleteSignFile" parameterType="hashmap"> 
+        DELETE 
+          FROM SGN_DOCFILE
+         WHERE DOCNO=#{docno} AND FILENO IN 
+         <foreach item="item" collection="fileno" separator="," open="(" close=")">#{item}</foreach>
+    </delete>
+
+	<!-- ============================== 부재/대결 ============================== -->    
+    <sql id="absenceColumns">
+        SELECT SANO, SA.USERNO, UU.USERNM, SA.DEPUTYNO, DU.USERNM DEPUTYNM, SA.STARTDATE, SA.ENDDATE, SA.REASON
+             , IF(CURDATE()>SA.ENDDATE, '종료', IF(CURDATE()>=SA.STARTDATE, '적용 중', '예정')) SASTATUS
+          FROM SGN_ABSENCE SA
+         INNER JOIN COM_USER UU ON UU.USERNO=SA.USERNO
+         INNER JOIN COM_USER DU ON DU.USERNO=SA.DEPUTYNO
+    </sql>
+
+    <select id="selectAbsenceList" parameterType="String" resultType="gu.sign.SignAbsenceVO">
+        <include refid="absenceColumns"/>
+         WHERE SA.USERNO=#{userno}
+         ORDER BY SA.STARTDATE DESC, SANO DESC
+         LIMIT 50
+    </select>
+
+    <!-- 내가 대결자로 지정된 기간 -->
+    <select id="selectDeputyList" parameterType="String" resultType="gu.sign.SignAbsenceVO">
+        <include refid="absenceColumns"/>
+         WHERE SA.DEPUTYNO=#{userno} AND SA.ENDDATE>=CURDATE()
+         ORDER BY SA.STARTDATE, SANO
+    </select>
+
+    <select id="selectAbsenceOverlap" parameterType="gu.sign.SignAbsenceVO" resultType="Integer">
+        SELECT COUNT(*)
+          FROM SGN_ABSENCE
+         WHERE USERNO=#{userno} AND STARTDATE &lt;= #{enddate} AND ENDDATE >= #{startdate}
+    </select>
+
+    <insert id="insertAbsence" parameterType="gu.sign.SignAbsenceVO">
+        INSERT INTO SGN_ABSENCE(USERNO, DEPUTYNO, STARTDATE, ENDDATE, REASON, INSERTDATE)
+        VALUES (#{userno}, #{deputyno}, #{startdate}, #{enddate}, #{reason}, NOW())
+    </insert>
+
+    <delete id="deleteAbsence" parameterType="gu.sign.SignAbsenceVO">
+        DELETE 
+          FROM SGN_ABSENCE
+         WHERE SANO=#{sano} AND USERNO=#{userno}
+    </delete>
+
+	<!-- ============================== 처리 이력, 알림 ============================== -->    
+    <insert id="insertSignHistory" parameterType="gu.sign.SignHistoryVO">
+        INSERT INTO SGN_HISTORY(DOCNO, USERNO, SHUSERNM, SHACTION, SHCOMMENT, INSERTDATE)
+        VALUES (#{docno}, #{userno}, (SELECT USERNM FROM COM_USER WHERE USERNO=#{userno}), #{shaction}, #{shcomment}, NOW())
+    </insert>
+
+    <select id="selectSignHistory" parameterType="String" resultType="gu.sign.SignHistoryVO">
+        SELECT DOCNO, SH.USERNO, IFNULL(SHUSERNM, USERNM) USERNM, SHACTION, SHCOMMENT, DATE_FORMAT(INSERTDATE,'%Y-%m-%d %H:%i') INSERTDATE
+          FROM SGN_HISTORY SH
+         INNER JOIN COM_USER CU ON CU.USERNO=SH.USERNO
+         WHERE DOCNO=#{docno}
+         ORDER BY SHNO
+    </select>
+
+    <insert id="insertSignAlert" parameterType="gu.sign.SignAlertVO">
+        INSERT INTO SGN_ALERT(USERNO, DOCNO, SLTYPE, FROMNO, INSERTDATE)
+        VALUES (#{userno}, #{docno}, #{sltype}, #{fromno}, NOW())
+    </insert>
+
+    <update id="updateSignAlertRead" parameterType="gu.sign.SignVO">
+        UPDATE SGN_ALERT
+           SET READDATE=NOW()
+         WHERE USERNO=#{userno} AND DOCNO=#{docno} AND READDATE IS NULL
+    </update>
+
+    <!-- 회수, 결재선 변경, 처리 완료로 필요 없어진 결재 요청 -->
+    <delete id="deleteSignAlertRequest" parameterType="String">
+        DELETE 
+          FROM SGN_ALERT
+         WHERE DOCNO=#{docno} AND SLTYPE IN ('결재 요청', '결재 지연', '결재 재촉') AND READDATE IS NULL
+    </delete>
+
+    <!-- 다시 상신하거나 회수할 때 -->
+    <delete id="deleteSignAlertUnread" parameterType="String">
+        DELETE 
+          FROM SGN_ALERT
+         WHERE DOCNO=#{docno} AND READDATE IS NULL
+    </delete>
+
+    <sql id="signAlertFrom">
+          FROM SGN_ALERT SL
+         INNER JOIN SGN_DOC SD ON SD.DOCNO=SL.DOCNO AND SD.DELETEFLAG='N'
+         WHERE SL.USERNO=#{userno} AND SL.READDATE IS NULL
+    </sql>
+
+    <select id="selectSignAlertCount" parameterType="String" resultType="Integer">
+        SELECT COUNT(*) <include refid="signAlertFrom"/>
+    </select>
+
+    <select id="selectSignAlertList" parameterType="String" resultType="gu.sign.SignAlertVO">
+        SELECT SL.DOCNO, SL.SLTYPE, SD.DOCTITLE, DATE_FORMAT(SL.INSERTDATE,'%Y-%m-%d %H:%i') INSERTDATE
+             , (SELECT USERNM FROM COM_USER WHERE USERNO=SL.FROMNO) FROMNM
+          <include refid="signAlertFrom"/>
+         ORDER BY SL.SLNO DESC
+         LIMIT 100
+    </select>
+
+</mapper> 

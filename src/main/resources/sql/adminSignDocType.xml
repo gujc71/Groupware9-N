@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//ibatis.apache.org//DTD Mapper 3.0//EN" "http://ibatis.apache.org/dtd/ibatis-3-mapper.dtd">
+
+<mapper namespace="gu.admin.sign.SignDocTypeMapper">
+
+    <sql id="includeSignDocType">
+        WHERE DELETEFLAG='N'
+        <if test="searchKeyword!=null and searchKeyword!='' and searchType!=''">
+            <foreach item="item" index="index" collection="searchTypeArr" separator=" OR " open="AND (" close=")">
+                 ${item} LIKE CONCAT('%', #{searchKeyword},'%' )
+            </foreach>
+        </if>               
+    </sql>
+
+    <select id="selectSignDocTypeCount" resultType="Integer" parameterType="gu.common.SearchVO">
+        SELECT COUNT(*)
+          FROM SGN_DOCTYPE SDT
+         <include refid="includeSignDocType"/>
+    </select> 
+    
+    <select id="selectSignDocTypeList" resultType="gu.admin.sign.SignDocTypeVO" parameterType="gu.common.SearchVO">
+        SELECT DTNO, DTTITLE, DTKIND, DTPATHLOCK, DTARBPOS, DTDEPTOPEN, DTFIELDS
+          FROM SGN_DOCTYPE SDT
+         <include refid="includeSignDocType"/>
+         ORDER BY DTNO DESC
+         <include refid="gu.common.CommonMapper.paging"/>
+    </select> 
+
+    <insert id="insertSignDocType" parameterType="gu.admin.sign.SignDocTypeVO" useGeneratedKeys="true" keyProperty="dtno">
+        INSERT INTO SGN_DOCTYPE(DTTITLE, DTCONTENTS, DTKIND, DTPATHLOCK, DTARBPOS, DTDEPTOPEN, DTFIELDS, DELETEFLAG)
+        VALUES (#{dttitle}, #{dtcontents}, #{dtkind}, #{dtpathlock}, #{dtarbpos}, #{dtdeptopen}, #{dtfields}, 'N')
+    </insert>
+    
+    <update id="updateSignDocType" parameterType="gu.admin.sign.SignDocTypeVO">
+        UPDATE SGN_DOCTYPE
+           SET DTTITLE=#{dttitle}, DTCONTENTS=#{dtcontents}, DTKIND=#{dtkind}
+             , DTPATHLOCK=#{dtpathlock}, DTARBPOS=#{dtarbpos}, DTDEPTOPEN=#{dtdeptopen}, DTFIELDS=#{dtfields}
+         WHERE DTNO=#{dtno} 
+    </update> 
+        
+    <select id="selectSignDocTypeOne" parameterType="gu.admin.sign.SignDocTypeVO" resultType="gu.admin.sign.SignDocTypeVO">
+        SELECT DTNO, DTTITLE, DTCONTENTS, DTKIND, DTPATHLOCK, DTARBPOS, DTDEPTOPEN, DTFIELDS
+          FROM SGN_DOCTYPE SDT
+         WHERE DELETEFLAG='N' AND DTNO=#{dtno}
+    </select> 
+    
+    <delete id="deleteSignDocType" parameterType="gu.admin.sign.SignDocTypeVO">
+        UPDATE SGN_DOCTYPE
+           SET DELETEFLAG='Y'
+         WHERE DTNO=#{dtno} 
+    </delete> 
+
+    <!-- 자동 결재선 -->
+    <select id="selectAutoLineList" parameterType="String" resultType="gu.admin.sign.SignAutoLineVO">
+        SELECT ALTARGET, AL.USERNO, USERNM, SSTYPE, MINAMOUNT, MAXPOS
+          FROM SGN_AUTOLINE AL
+          LEFT OUTER JOIN COM_USER CU ON CU.USERNO=AL.USERNO
+         WHERE DTNO=#{dtno}
+         ORDER BY ALSEQ
+    </select>
+
+    <delete id="deleteAutoLine" parameterType="String">
+        DELETE FROM SGN_AUTOLINE WHERE DTNO=#{dtno}
+    </delete>
+
+    <insert id="insertAutoLine" parameterType="gu.admin.sign.SignAutoLineVO">
+        INSERT INTO SGN_AUTOLINE(DTNO, ALSEQ, ALTARGET, USERNO, SSTYPE, MINAMOUNT, MAXPOS)
+        VALUES (#{dtno}, #{alseq}, #{altarget}, #{userno}, #{sstype}, #{minamount}, #{maxpos})
+    </insert>
+
+</mapper>
+
